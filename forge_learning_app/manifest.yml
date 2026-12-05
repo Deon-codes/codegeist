@@ -1,0 +1,23 @@
+modules:
+  jira:adminPage:
+    - key: forge-learning-app-hello-world-admin-page
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: forge_learning_app
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/16318d47-1e3c-401e-937a-5960f56cc4f8
+permissions:
+  scopes:
+    - read:jira-work
