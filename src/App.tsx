@@ -27,11 +27,13 @@ const liveJiraProvider = createLiveJiraProvider();
 interface AppProps {
   /** Demo data to show instead of the built-in sample. Pass a stable object. */
   demoProvider?: ContributionDataProvider;
+  /** Live source. Defaults to the unconnected placeholder; a host that has Jira passes a connected one. */
+  liveProvider?: ContributionDataProvider;
   /** Date (YYYY-MM-DD) the dashboard opens on. Defaults to the real date. */
   today?: string;
 }
 
-export function App({ demoProvider = demoDataProvider, today }: AppProps = {}) {
+export function App({ demoProvider = demoDataProvider, liveProvider = liveJiraProvider, today }: AppProps = {}) {
   const [sourceId, setSourceId] = useState<SourceId>('demo');
   const [snapshot, setSnapshot] = useState<ContributionSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,7 +51,7 @@ export function App({ demoProvider = demoDataProvider, today }: AppProps = {}) {
     setLoading(true);
     setError(null);
     setSnapshot(null);
-    (sourceId === 'demo' ? demoProvider : liveJiraProvider)
+    (sourceId === 'demo' ? demoProvider : liveProvider)
       .loadSnapshot(today ?? todayKey())
       .then((loaded) => {
         if (cancelled) return;
@@ -64,7 +66,7 @@ export function App({ demoProvider = demoDataProvider, today }: AppProps = {}) {
     return () => {
       cancelled = true;
     };
-  }, [sourceId, reloadToken, demoProvider, today]);
+  }, [sourceId, reloadToken, demoProvider, liveProvider, today]);
 
   const employeeOptions = useMemo(() => {
     if (!snapshot) return [];

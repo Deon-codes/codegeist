@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.workspace.json",
     "test": "vitest run",
     "build": "npm run typecheck && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:forge": "vite build -c vite.forge.config.ts && node -e \"import('node:fs').then(f=>f.renameSync('../../forge-app/static/workspace/forge.html','../../forge-app/static/workspace/index.html'))\""
   },
   "dependencies": {
     "@xyflow/react": "^13.1.0",

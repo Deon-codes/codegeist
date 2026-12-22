@@ -9,7 +9,8 @@ const minute=60000,hour=60*minute;
 const absoluteLife=12*hour,idleLife=2*hour,invitationLife=7*24*hour;
 const derive=promisify(scrypt);
 const digest=value=>createHash('sha256').update(value).digest('hex');
-export const fail=(message,status=400,code)=>Object.assign(new Error(message),{status,code});
+import {fail} from './errors.js';
+export {fail};
 
 /** Users, project memberships and invitations. Roles are only ever written here, on the server. */
 export const accounts=jsonFile('accounts.json',()=>({users:[],memberships:[],invitations:[]}));

@@ -14,7 +14,7 @@ npm run typecheck # TypeScript, no emit
 npm run build     # typecheck + production build to dist/
 ```
 
-Requirements: Node.js 22 LTS or 24 LTS (see `planning/setup/FORGE-SETUP.md`).
+Requirements: Node.js 22 LTS or 24 LTS.
 
 ## What is implemented
 

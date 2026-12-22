@@ -1,0 +1,51 @@
+# ChronoSync Forge app manifest.
+# BEFORE FIRST DEPLOY (needs `forge login`, not done in this repo):
+#   cd forge-app && forge register   # replaces the placeholder app id below
+# Never commit a different person's app id by accident: one teammate registers, everyone uses that id.
+modules:
+  jira:globalPage:
+    # The workspace: the React app from modules/deadline-impact, built by `npm run build:forge` in that folder.
+    - key: chronosync-page
+      title: ChronoSync
+      resource: workspace
+      resolver:
+        function: resolver-fn
+  # Setup tools the workspace does not have: create test data, propose and approve a drift baseline.
+  # Jira allows one global page per app, so these live in Jira settings > Apps.
+  jira:adminPage:
+    - key: chronosync-setup
+      title: ChronoSync Setup
+      resource: main
+      render: native
+      resolver:
+        function: resolver-fn
+  scheduledTrigger:
+    - key: daily-sync
+      function: daily-sync-fn
+      interval: day
+  function:
+    - key: resolver-fn
+      handler: resolvers/index.handler
+    - key: daily-sync-fn
+      handler: triggers/daily.handler
+resources:
+  - key: workspace
+    path: static/workspace
+  - key: main
+    path: src/frontend/index.tsx
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/aa71504e-ce46-45b2-89e5-a23ec6ef42de
+permissions:
+  content:
+    styles:
+      - unsafe-inline
+  scopes:
+    # Least privilege that the four modules need. Adding scopes later forces a re-install.
+    - read:jira-work # all modules: issues, status, dependencies
+    - write:jira-work # Member 1: sync confirmed commitments to Jira
+    - read:jira-user # Members 1/2: map accounts to people
+    - read:space:confluence # Member 4: original requirements
+    - read:page:confluence # Member 4: original requirements
+    - storage:app # shared Forge KVS
