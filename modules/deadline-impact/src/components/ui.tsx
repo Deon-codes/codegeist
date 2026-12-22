@@ -4,11 +4,11 @@ import type { ProjectSnapshot } from '../types/project';
 import type { RiskLevel, SourceRef } from '../types/shared';
 
 const TONES = {
-  good: { dot: 'bg-[#3fa66f]', text: 'text-[#15803d]' },
-  warning: { dot: 'bg-[#e5a23d]', text: 'text-[#a16207]' },
-  bad: { dot: 'bg-[#dc4a4a]', text: 'text-[#b91c1c]' },
-  critical: { dot: 'bg-[#7f1d1d]', text: 'text-[#7f1d1d]' },
-  neutral: { dot: 'bg-[#94a3b8]', text: 'text-[#475569]' },
+  good: { dot: 'bg-good', text: 'text-good-text' },
+  warning: { dot: 'bg-warn', text: 'text-warn-text' },
+  bad: { dot: 'bg-bad', text: 'text-bad-text' },
+  critical: { dot: 'bg-critical', text: 'text-critical-text' },
+  neutral: { dot: 'bg-idle', text: 'text-muted' },
 };
 export type Tone = keyof typeof TONES;
 
@@ -33,7 +33,7 @@ export function PageHeader({ title, subtitle, children }: { title: ReactNode; su
   return (
     <header className="flex flex-wrap items-end justify-between gap-3 pt-6 pb-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-[28px] leading-tight font-semibold tracking-tight">{title}</h1>
         <p className="mt-1 text-[13px] text-muted">{subtitle}</p>
       </div>
       {children}
@@ -66,29 +66,35 @@ export function Card({ title, icon, hint, action, id, fold, children }: CardProp
   }
   return (
     <section id={id} className="card">
-      {title && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-5 py-3.5">{heading}{action}</div>}
-      <div className="p-5">{children}</div>
+      {title && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pt-4">{heading}{action}</div>}
+      <div className="px-5 pt-4 pb-5">{children}</div>
     </section>
   );
 }
 
-export function Stat({ icon, label, value, note }: { icon: IconName; label: string; value: ReactNode; note: ReactNode }) {
+const STAT_LOOKS = {
+  plain: { card: 'card', soft: 'text-muted', icon: 'bg-sunken' },
+  brand: { card: 'card !bg-brand text-on-brand', soft: '', icon: 'bg-white/20' },
+  inverse: { card: 'card !bg-inverse text-on-inverse', soft: 'text-inverse-muted', icon: 'bg-current/15' },
+};
+export function Stat({ icon, label, value, note, look = 'plain' }: { icon: IconName; label: string; value: ReactNode; note: ReactNode; look?: keyof typeof STAT_LOOKS }) {
+  const { card, soft, icon: iconLook } = STAT_LOOKS[look];
   return (
-    <div className="card flex gap-3.5 p-4">
-      <Icon name={icon} className="mt-0.5 size-6 text-muted" />
-      <div className="min-w-0 flex-1">
+    <div className={`${card} p-5`}>
+      <div className="flex items-start justify-between gap-3">
         <p className="text-[13px] font-medium">{label}</p>
-        <div className="mt-1 text-2xl font-semibold tracking-tight">{value}</div>
-        <div className="mt-0.5 text-[13px] text-muted">{note}</div>
+        <span className={`grid size-8 shrink-0 place-items-center rounded-full ${iconLook}`}><Icon name={icon} className="size-4" /></span>
       </div>
+      <div className="figure mt-3 text-[30px] leading-tight">{value}</div>
+      <div className={`mt-1 text-[13px] ${soft}`}>{note}</div>
     </div>
   );
 }
 
-export function Progress({ percent, label }: { percent: number; label: string }) {
+export function Progress({ percent, label, on }: { percent: number; label: string; on?: 'brand' }) {
   return (
-    <span role="img" aria-label={`${label}: ${Math.round(percent)}%`} className="block h-1.5 w-full min-w-16 overflow-hidden rounded-full bg-[#e2e8f0]">
-      <span className="block h-full rounded-full bg-[#64748b]" style={{ width: `${percent}%` }} />
+    <span role="img" aria-label={`${label}: ${Math.round(percent)}%`} className={`block h-1.5 w-full min-w-16 overflow-hidden rounded-full ${on ? 'bg-white/30' : 'bg-track'}`}>
+      <span className={`block h-full rounded-full ${on ? 'bg-white' : 'bg-brand'}`} style={{ width: `${percent}%` }} />
     </span>
   );
 }
@@ -111,7 +117,7 @@ export function Sources({ sources }: { sources: SourceRef[] }) {
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="rounded-xl bg-[#f8fafc] px-4 py-8 text-center">
+    <div className="rounded-xl bg-sunken px-4 py-8 text-center">
       <p className="font-medium">{title}</p>
       {children && <div className="mx-auto mt-1 max-w-prose text-[13px] text-muted">{children}</div>}
     </div>

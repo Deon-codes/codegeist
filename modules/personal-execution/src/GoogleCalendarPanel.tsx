@@ -11,7 +11,7 @@ function rangeFor(date:string){
   return {timeMin:new Date(Date.UTC(year,month-1,-6)).toISOString(),timeMax:new Date(Date.UTC(year,month-1,50)).toISOString(),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone};
 }
 
-export function GoogleCalendarPanel({connection,date,onDate,projects,tasks,meetings,onTask,onMeeting,monthly=false}:{connection:Connection;date:string;onDate:(value:string)=>void;projects:Project[];tasks:Commitment[];meetings:Meeting[];onTask:(task:Commitment)=>void;onMeeting:(meeting:Meeting)=>void;monthly?:boolean}){
+export function GoogleCalendarPanel({today,connection,date,onDate,projects,tasks,meetings,onTask,onMeeting,monthly=false}:{today?:string;connection:Connection;date:string;onDate:(value:string)=>void;projects:Project[];tasks:Commitment[];meetings:Meeting[];onTask:(task:Commitment)=>void;onMeeting:(meeting:Meeting)=>void;monthly?:boolean}){
   const [params]=useSearchParams();
   const [events,setEvents]=useState<GoogleCalendarEvent[]>([]),[settings,setSettings]=useState<CalendarSettings>({syncEnabled:false,lastSyncedAt:null}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const range=rangeFor(date);
@@ -65,6 +65,6 @@ export function GoogleCalendarPanel({connection,date,onDate,projects,tasks,meeti
       {connection.googleCalendar&&events.length===0&&<p>No Google Calendar meetings in this date range.</p>}
       {(error||oauthError)&&<p className="error" role="alert">{error||oauthError}</p>}
     </Card>
-    <Calendar date={date} onDate={onDate} projects={projects} tasks={tasks} meetings={meetings} onTask={onTask} onMeeting={onMeeting} monthly={monthly} googleEvents={events}/>
+    <Calendar today={today} date={date} onDate={onDate} projects={projects} tasks={tasks} meetings={meetings} onTask={onTask} onMeeting={onMeeting} monthly={monthly} googleEvents={events}/>
   </>;
 }

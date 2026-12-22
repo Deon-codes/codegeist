@@ -7,11 +7,11 @@ import {fileURLToPath} from 'node:url';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {randomUUID} from 'node:crypto';
+import {allowedOrigins} from './origins.js';
 
 const moduleDirectory=dirname(fileURLToPath(import.meta.url));
 const maxUploadBytes=100*1024*1024;
 const allowedTypes=new Set(['audio/webm','audio/ogg','audio/mp4','audio/wav','audio/x-wav']);
-const allowedOrigins=new Set(['http://127.0.0.1:5174','http://127.0.0.1:5175']);
 const terminal=status=>status==='completed'||status==='error';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const configuredPath=value=>{
@@ -146,7 +146,9 @@ export function createTranscriptionService({env=process.env,run=runCommand,tempR
 
 const service=createTranscriptionService();
 
-export async function handleTranscriptionApi(req,res,url){
+const owners=new Map();
+/** A transcript can only be read by the person who uploaded the recording. */
+export async function handleTranscriptionApi(req,res,url,userId=null){
   const origin=req.headers.origin;
   if(origin&&!allowedOrigins.has(origin))throw fail('Invalid request origin.',403);
   if(url.pathname==='/api/transcriptions'&&req.method==='POST'){
@@ -155,12 +157,14 @@ export async function handleTranscriptionApi(req,res,url){
     const length=Number(req.headers['content-length']||0);
     if(length>maxUploadBytes)throw fail('Recording exceeds the 100 MB upload limit.',413);
     const job=await service.upload(req,contentType);
+    owners.set(job.id,userId);setTimeout(()=>owners.delete(job.id),3*60*60*1000).unref();
     res.writeHead(202,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
     res.end(JSON.stringify(job));
     return true;
   }
   const match=/^\/api\/transcriptions\/([a-f0-9-]+)$/.exec(url.pathname);
   if(match&&req.method==='GET'){
+    if(owners.has(match[1])&&owners.get(match[1])!==userId)throw fail('Transcription job not found or expired.',404);
     res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
     res.end(JSON.stringify(service.get(match[1])));
     return true;

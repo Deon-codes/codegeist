@@ -1,30 +1,31 @@
-import { MemoryRouter } from 'react-router-dom';
 import dailyContributionCss from '../../../../src/styles.css?inline';
 import { App as DailyContributionsApp } from '../../../../src/App';
 import personalExecutionAppCss from '../../../personal-execution/src/app.css?inline';
 import personalExecutionCss from '../../../personal-execution/src/styles.css?inline';
-import { App as PersonalExecutionApp } from '../../../personal-execution/src/App';
+import { EmbeddedApp as PersonalExecutionApp } from '../../../personal-execution/src/EmbeddedApp';
+import { useMemo } from 'react';
 import { EmbeddedModule, scopeModuleCss } from './EmbeddedModule';
+import contributionsTheme from './contributions.css?inline';
+import personalTheme from './personal.css?inline';
+import { contributionProvider } from './contributions';
+import { useLead } from './lead';
 
-const dailyContributionsCss = scopeModuleCss(dailyContributionCss);
-const personalExecutionStyles = scopeModuleCss(`${personalExecutionCss}\n${personalExecutionAppCss}`);
+// Each module keeps its own stylesheet. The shared theme is added after it.
+const dailyContributionsCss = `${scopeModuleCss(dailyContributionCss)}\n${contributionsTheme}`;
+const personalCss = `${scopeModuleCss(`${personalExecutionCss}\n${personalExecutionAppCss}`)}\n${personalTheme}`;
 
-/** Member 2's Daily Contribution Intelligence dashboard inside Member 3's workspace. */
+/** Member 2's Daily Contribution Intelligence dashboard, for the projects this person leads. */
 export function DailyContributionsPage() {
+  const { projects } = useLead();
+  const provider = useMemo(() => contributionProvider(projects), [projects]);
   return (
     <EmbeddedModule title="Daily Contributions" css={dailyContributionsCss}>
-      <DailyContributionsApp />
+      <DailyContributionsApp demoProvider={provider} today={projects[0]?.asOf} />
     </EmbeddedModule>
   );
 }
 
-/** Member 1's Personal Execution app, with its own router, under Member 3's workspace. */
-export function PersonalExecutionPage() {
-  return (
-    <EmbeddedModule title="Personal Execution" css={personalExecutionStyles}>
-      <MemoryRouter>
-        <PersonalExecutionApp />
-      </MemoryRouter>
-    </EmbeddedModule>
-  );
+/** Member 1's Personal Execution app: the Employee Workspace. */
+export function EmployeePages({ userId }: { userId: string }) {
+  return <EmbeddedModule title="My work" css={personalCss}><PersonalExecutionApp userId={userId} /></EmbeddedModule>;
 }

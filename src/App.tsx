@@ -22,19 +22,23 @@ import { DailyBriefSection } from './ui/DailyBriefSection';
 import { ComparisonSection } from './ui/ComparisonSection';
 import { DataGapsNotice } from './ui/DataGapsNotice';
 
-const PROVIDERS: Record<SourceId, ContributionDataProvider> = {
-  demo: demoDataProvider,
-  'live-jira': createLiveJiraProvider(),
-};
+const liveJiraProvider = createLiveJiraProvider();
 
-export function App() {
+interface AppProps {
+  /** Demo data to show instead of the built-in sample. Pass a stable object. */
+  demoProvider?: ContributionDataProvider;
+  /** Date (YYYY-MM-DD) the dashboard opens on. Defaults to the real date. */
+  today?: string;
+}
+
+export function App({ demoProvider = demoDataProvider, today }: AppProps = {}) {
   const [sourceId, setSourceId] = useState<SourceId>('demo');
   const [snapshot, setSnapshot] = useState<ContributionSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
-  const [day, setDay] = useState(todayKey());
+  const [day, setDay] = useState(today ?? todayKey());
   const [periodDays, setPeriodDays] = useState(7);
   const [projectKey, setProjectKey] = useState('all');
   const [team, setTeam] = useState('all');
@@ -45,8 +49,8 @@ export function App() {
     setLoading(true);
     setError(null);
     setSnapshot(null);
-    PROVIDERS[sourceId]
-      .loadSnapshot(todayKey())
+    (sourceId === 'demo' ? demoProvider : liveJiraProvider)
+      .loadSnapshot(today ?? todayKey())
       .then((loaded) => {
         if (cancelled) return;
         setSnapshot(loaded);
@@ -60,7 +64,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [sourceId, reloadToken]);
+  }, [sourceId, reloadToken, demoProvider, today]);
 
   const employeeOptions = useMemo(() => {
     if (!snapshot) return [];

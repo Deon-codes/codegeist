@@ -4,7 +4,7 @@ import {
   driftDetector,
   summarizeRequirements,
 } from '../index';
-import type { DriftReport, RequirementSummary } from '../index';
+import type { ApprovalRecord, BaselineVersion, ChangeRequest, DriftReport, EvidenceItem, Requirement, RequirementSummary } from '../index';
 
 export interface BaselineDashboardData {
   version: number;
@@ -17,27 +17,39 @@ export interface BaselineDashboardData {
   requirementTitles: Record<string, string>;
 }
 
+export interface DashboardDataset {
+  requirements: Requirement[];
+  baselines: BaselineVersion[];
+  evidence: EvidenceItem[];
+  changeRequests: ChangeRequest[];
+  approvals: ApprovalRecord[];
+}
+
+/** Run the real engine over the mock Northwind project. */
+export const buildMockDashboardData = (): Promise<BaselineDashboardData[]> =>
+  buildDashboardData(MOCK_DATASET, MOCK_RETRIEVED_AT);
+
 /**
- * Run the real engine over the mock Northwind project for every baseline
- * version. The dashboard shows drift findings only.
+ * Run the real engine over a project for every baseline version, newest first.
+ * The dashboard shows drift findings only.
  */
-export async function buildMockDashboardData(): Promise<BaselineDashboardData[]> {
+export async function buildDashboardData(dataset: DashboardDataset, evaluatedAt: string): Promise<BaselineDashboardData[]> {
   const requirementTitles = Object.fromEntries(
-    MOCK_DATASET.requirements.map((r) => [r.id, r.title]),
+    dataset.requirements.map((r) => [r.id, r.title]),
   );
   const results: BaselineDashboardData[] = [];
-  for (const baseline of MOCK_DATASET.baselines) {
+  for (const baseline of dataset.baselines) {
     const report = await driftDetector.evaluateBaseline({
       baseline,
-      evidence: MOCK_DATASET.evidence,
-      changeRequests: MOCK_DATASET.changeRequests,
-      approvals: MOCK_DATASET.approvals,
-      evaluatedAt: MOCK_RETRIEVED_AT,
+      evidence: dataset.evidence,
+      changeRequests: dataset.changeRequests,
+      approvals: dataset.approvals,
+      evaluatedAt,
     });
     const summaries = summarizeRequirements({
       baseline,
       report,
-      changeRequests: MOCK_DATASET.changeRequests,
+      changeRequests: dataset.changeRequests,
     });
     results.push({
       version: baseline.version,

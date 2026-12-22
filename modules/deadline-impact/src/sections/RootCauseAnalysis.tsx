@@ -17,10 +17,10 @@ export function RootCauseAnalysis() {
     <Card title="Where the delay started" hint="A task is listed only for lateness it added, not lateness passed on to it">
       <ol className="grid gap-3">
         {forecast.rootCauses.map((c) => (
-          <li key={c.causeId} className="rounded-xl bg-[#f8fafc] p-4">
+          <li key={c.causeId} className="rounded-xl bg-sunken p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-medium">{taskOf(c.taskId).key} {taskOf(c.taskId).title}</p>
-              <p className="text-[13px] font-medium text-[#b91c1c]">Added {workingDays(c.slipDays)}</p>
+              <p className="text-[13px] font-medium text-bad-text">Added {workingDays(c.slipDays)}</p>
             </div>
             <p className="mt-1">{KIND[c.kind]}. {c.summary}</p>
             <div className="mt-2 flex flex-wrap gap-x-3 text-[13px]"><span className="text-muted">Evidence</span><Sources sources={c.sources} /></div>

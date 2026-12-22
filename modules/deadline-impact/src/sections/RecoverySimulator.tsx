@@ -52,18 +52,18 @@ export function RecoverySimulator() {
           <ResponsiveContainer>
             <BarChart data={chart} layout="vertical" barSize={22} margin={{ top: 22, right: 48, left: 0, bottom: 0 }}>
               <XAxis type="number" domain={[0, (max: number) => Math.max(max, forecast.availableDays!) + 1]} hide />
-              <YAxis type="category" dataKey="name" width={76} axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: '#0f172a' }} />
-              <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(value) => [workingDays(Number(value)), 'Work left']} />
+              <YAxis type="category" dataKey="name" width={76} axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: 'var(--color-ink)' }} />
+              <Tooltip contentStyle={{ background: 'var(--color-card)', border: '1px solid var(--color-line)', borderRadius: 12, color: 'var(--color-ink)' }} itemStyle={{ color: 'var(--color-ink)' }} cursor={{ fill: 'var(--color-hover)' }} formatter={(value) => [workingDays(Number(value)), 'Work left']} />
               <Bar dataKey="days" radius={[0, 4, 4, 0]} isAnimationActive={false}>
-                <Cell fill="#a3aebd" /><Cell fill="#3454b4" />
-                <LabelList dataKey="days" position="right" formatter={(v) => `${v} days`} fill="#0f172a" fontSize={13} />
+                <Cell fill="var(--color-idle)" /><Cell fill="var(--color-brand)" />
+                <LabelList dataKey="days" position="right" formatter={(v) => `${v} days`} fill="var(--color-ink)" fontSize={13} />
               </Bar>
-              <ReferenceLine x={forecast.availableDays!} stroke="#dc2626" strokeWidth={2} strokeDasharray="5 4" label={{ value: `${workingDays(forecast.availableDays!)} available`, position: 'top', fill: '#b91c1c', fontSize: 12 }} />
+              <ReferenceLine x={forecast.availableDays!} stroke="var(--color-bad)" strokeWidth={2} strokeDasharray="5 4" label={{ value: `${workingDays(forecast.availableDays!)} available`, position: 'top', fill: 'var(--color-bad-text)', fontSize: 12 }} />
             </BarChart>
           </ResponsiveContainer>
         </div>
         <p className="mt-2 text-[13px] text-muted">This is a simulation. Nothing changes in Jira.</p>
-        {result.rejected.map((r) => <p key={r} role="alert" className="mt-2 text-[13px] text-[#b91c1c]">{r}</p>)}
+        {result.rejected.map((r) => <p key={r} role="alert" className="mt-2 text-[13px] text-bad-text">{r}</p>)}
       </Card>
 
       <Card fold="open" title="Remaining effort and people" hint="Change the hours left, add a helper, or move work to someone else">
@@ -79,7 +79,7 @@ export function RecoverySimulator() {
                 const owner = scenario.reassignTo[id] ?? task.assigneeIds[0] ?? '';
                 return (
                   <tr key={id}>
-                    <td className="min-w-52">{task.key} {task.title}{isCritical && <span className="ml-2 text-xs font-medium whitespace-nowrap text-brand">Critical</span>}</td>
+                    <td className="min-w-52">{task.key} {task.title}{isCritical && <span className="ml-2 text-xs font-medium whitespace-nowrap text-brand-text">Critical</span>}</td>
                     <td>
                       <span className="flex items-center gap-2">
                         <input aria-label={`Hours left on ${task.key}`} type="range" min={0} max={max} step={1} value={hours} className="w-32"

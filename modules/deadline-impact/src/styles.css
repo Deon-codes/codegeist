@@ -1,17 +1,8 @@
 @import 'tailwindcss';
-
-@theme {
-  --font-sans: Inter, 'Segoe UI', Arial, sans-serif;
-  --color-canvas: #f8fafc;
-  --color-ink: #0f172a;
-  --color-muted: #5b6b82;
-  --color-line: #e2e8f0;
-  --color-brand: #3454b4;
-  --color-navy: #1b2a41;
-  --color-brand-soft: #eaf0fc;
-}
+@import './theme.css';
 
 @layer base {
+  html { scrollbar-color: var(--color-line-strong) transparent; }
   body { background: var(--color-canvas); color: var(--color-ink); font-size: 14px; }
   button { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
@@ -19,17 +10,19 @@
 }
 
 @layer components {
-  .card { @apply min-w-0 rounded-xl border border-line bg-white shadow-[0_1px_2px_#0f172a0d]; }
-  .btn { @apply inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-[13px] font-medium whitespace-nowrap hover:border-[#94a3b8] hover:bg-[#f8fafc] disabled:opacity-45; }
-  .btn-primary { @apply border-navy bg-navy text-white hover:border-[#0f172a] hover:bg-[#0f172a]; }
-  .field { @apply rounded-lg border border-line bg-white px-2.5 py-1.5 text-[13px]; }
+  .card { @apply min-w-0 rounded-[20px] bg-card shadow-(--card-shadow); }
+  .btn { @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap hover:border-line-strong hover:bg-hover disabled:opacity-45; }
+  .btn-primary { @apply border-brand bg-brand text-on-brand hover:border-brand hover:bg-brand hover:brightness-90; }
+  .field { @apply rounded-xl border border-line bg-card px-3 py-1.5 text-[13px]; }
+  .figure { font-weight: var(--figure-weight); letter-spacing: -0.03em; }
   .table { @apply w-full text-left text-[13px]; }
   .table th { @apply border-b border-line py-2 pr-4 font-medium whitespace-nowrap text-muted; }
   .table td { @apply border-b border-line py-2.5 pr-4 align-top; }
   .table tr:last-child td { @apply border-b-0; }
-  .link { @apply text-brand underline underline-offset-2; }
+  .link { @apply text-brand-text underline underline-offset-2; }
 }
 
 input[type='range'], input[type='checkbox'] { accent-color: var(--color-brand); }
 .react-flow__node { cursor: pointer; }
 .react-flow__node:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; border-radius: 12px; }
+.react-flow.react-flow.react-flow { --xy-background-color: transparent; --xy-attribution-background-color: transparent; --xy-controls-button-background-color: var(--color-card); --xy-controls-button-background-color-hover: var(--color-hover); --xy-controls-button-color: var(--color-ink); --xy-controls-button-color-hover: var(--color-ink); --xy-controls-button-border-color: var(--color-line); }

@@ -43,7 +43,7 @@ export function DeadlineOverview({ onShowPlan }: { onShowPlan(): void }) {
                     <td className="font-medium">{m.name}</td>
                     <td className="whitespace-nowrap">{formatDate(m.committedDate)}</td>
                     <td className="whitespace-nowrap">{m.forecastDate ? formatDate(m.forecastDate) : '–'}</td>
-                    <td className={m.delayDays ? 'font-medium text-[#b91c1c]' : 'text-muted'}>{difference(m.delayDays)}</td>
+                    <td className={m.delayDays ? 'font-medium text-bad-text' : 'text-muted'}>{difference(m.delayDays)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -57,7 +57,7 @@ export function DeadlineOverview({ onShowPlan }: { onShowPlan(): void }) {
             <thead><tr><th>Project</th><th>Risk</th><th>Committed</th><th>Predicted</th><th>Difference</th><th>Why</th></tr></thead>
             <tbody>
               {entries.map(({ snapshot: s, forecast: f }) => (
-                <tr key={s.projectId} className={s === snapshot ? 'bg-[#f5f8fe]' : ''}>
+                <tr key={s.projectId} className={s === snapshot ? 'bg-brand-soft' : ''}>
                   <td className="min-w-44 pl-2">
                     <button className="link text-left font-medium" aria-pressed={s === snapshot} onClick={() => selectProject(s.projectId)}>{s.name}</button>
                     <div className="text-muted">{s.client}</div>

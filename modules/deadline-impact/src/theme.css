@@ -1,0 +1,99 @@
+/*
+ * One look for every page, light and dark. Custom properties reach into the
+ * shadow roots, so the embedded pages use these tokens too.
+ */
+@theme static {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --color-backdrop: #cfd1d4;
+  --color-frame: #ffffff;
+  --color-canvas: #f0f1f2;
+  --color-card: #ffffff;
+  --color-sunken: #f4f5f6;
+  --color-hover: #ebedef;
+  --color-line: #e4e6e9;
+  --color-line-strong: #b4b9c1;
+  --color-ink: #1a1a1a;
+  --color-muted: #5f636b;
+
+  --color-brand: #0070eb;
+  --color-on-brand: #ffffff;
+  --color-brand-text: #0062cc;
+  --color-brand-soft: #e1efff;
+  --color-navy: #0a2472;
+  --color-sky: #a8d3ff;
+  /* Strongest surface: black in light mode, white in dark mode. */
+  --color-inverse: #1a1a1a;
+  --color-on-inverse: #ffffff;
+  --color-inverse-muted: #c3c6cc;
+
+  --color-good: #1f9d61;
+  --color-good-text: #14713f;
+  --color-good-soft: #dcf5e6;
+  --color-warn: #e5a23d;
+  --color-warn-text: #8a5300;
+  --color-warn-soft: #fdeed3;
+  --color-bad: #d6333f;
+  --color-bad-text: #b8232f;
+  --color-bad-soft: #ffe1e4;
+  --color-critical: #7f1d1d;
+  --color-critical-text: #7f1d1d;
+  --color-idle: #8b919b;
+  --color-track: #e4e6e9;
+
+  --color-work-critical: #0070eb;
+  --color-on-work-critical: #ffffff;
+  --color-work-blocked: #ffd0d5;
+  --color-on-work-blocked: #1a1a1a;
+  --color-work-other: #a8d3ff;
+  --color-on-work-other: #1a1a1a;
+  --color-work-done: #dfe2e6;
+  --color-on-work-done: #1a1a1a;
+}
+
+:root { color-scheme: light; --figure-weight: 600; --card-shadow: 0 1px 2px #1a1a1a0a; }
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --card-shadow: none;
+
+  --color-backdrop: #3a3847;
+  --color-frame: #1e1c28;
+  --color-canvas: #1e1c28;
+  --color-card: #252836;
+  --color-sunken: #2e3142;
+  --color-hover: #373b4f;
+  --color-line: #373a4c;
+  --color-line-strong: #6b6d85;
+  --color-ink: #f5f6fa;
+  --color-muted: #a9abbe;
+
+  --color-brand-text: #7dbbff;
+  --color-brand-soft: #1c3557;
+  --color-navy: #7b7a99;
+  --color-sky: #a8d3ff;
+  --color-inverse: #ffffff;
+  --color-on-inverse: #1a1a1a;
+  --color-inverse-muted: #5f636b;
+
+  --color-good: #35b877;
+  --color-good-text: #6ddfa8;
+  --color-good-soft: #1d3b33;
+  --color-warn: #cf922a;
+  --color-warn-text: #f5c16c;
+  --color-warn-soft: #433625;
+  --color-bad: #ef4056;
+  --color-bad-text: #ff8c99;
+  --color-bad-soft: #47263a;
+  --color-critical: #ff5a6e;
+  --color-critical-text: #ffb0b8;
+  --color-idle: #7b7a99;
+  --color-track: #3f4257;
+
+  --color-work-blocked: #6b2a3c;
+  --color-on-work-blocked: #ffffff;
+  --color-work-other: #4d4f68;
+  --color-on-work-other: #ffffff;
+  --color-work-done: #33374a;
+  --color-on-work-done: #f5f6fa;
+}

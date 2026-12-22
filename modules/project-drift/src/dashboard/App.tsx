@@ -16,14 +16,15 @@ function formatTime(value: string): string {
   return value.replace('T', ' ').replace('.000Z', ' UTC').replace('Z', ' UTC');
 }
 
-export function App() {
-  const [data, setData] = useState<BaselineDashboardData[] | null>(null);
+/** `versions` replaces the built-in mock data. Newest baseline first. */
+export function App({ versions }: { versions?: BaselineDashboardData[] } = {}) {
+  const [data, setData] = useState<BaselineDashboardData[] | null>(versions ?? null);
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [verdictFilter, setVerdictFilter] = useState<Verdict | 'all'>('all');
 
   useEffect(() => {
     let active = true;
-    void buildMockDashboardData().then((result) => {
+    void (versions ? Promise.resolve(versions) : buildMockDashboardData()).then((result) => {
       if (!active) return;
       setData(result);
       setSelectedVersion(result[0]?.version ?? null);
@@ -31,7 +32,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [versions]);
 
   const selected = useMemo(
     () => data?.find((d) => d.version === selectedVersion) ?? data?.[0] ?? null,

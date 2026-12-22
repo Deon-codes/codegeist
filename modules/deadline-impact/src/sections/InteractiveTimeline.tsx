@@ -10,10 +10,10 @@ import type { ProjectSnapshot } from '../types/project';
 import type { IsoDate } from '../types/shared';
 
 const LOOKS = {
-  critical: { label: 'Sets the finish date', color: '#f8dc83' },
-  blocked: { label: 'Blocked', color: '#f5c6da' },
-  other: { label: 'Other work', color: '#c8d7f6' },
-  done: { label: 'Finished', color: '#e5eaf0' },
+  critical: { label: 'Sets the finish date', color: 'var(--color-work-critical)', ink: 'var(--color-on-work-critical)' },
+  blocked: { label: 'Blocked', color: 'var(--color-work-blocked)', ink: 'var(--color-on-work-blocked)' },
+  other: { label: 'Other work', color: 'var(--color-work-other)', ink: 'var(--color-on-work-other)' },
+  done: { label: 'Finished', color: 'var(--color-work-done)', ink: 'var(--color-on-work-done)' },
 };
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
 const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -82,7 +82,7 @@ export function InteractiveTimeline() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5">
             <button className="btn rounded-full px-2" aria-label={`Previous ${view}`} disabled={weeks[0]! <= dates[0]!} onClick={() => move(-1)}><Icon name="chevron" className="size-4 rotate-180" /></button>
-            <p className="min-w-36 rounded-full bg-navy px-4 py-1.5 text-center text-[13px] font-medium text-white" aria-live="polite">
+            <p className="min-w-36 rounded-full bg-inverse px-4 py-1.5 text-center text-[13px] font-medium text-on-inverse" aria-live="polite">
               {view === 'week' ? range({ from: weeks[0]!, to: lastDay }) : monthName.format(asDate(anchor))}
             </p>
             <button className="btn rounded-full px-2" aria-label={`Next ${view}`} disabled={lastDay >= dates.at(-1)!} onClick={() => move(1)}><Icon name="chevron" className="size-4" /></button>
@@ -107,11 +107,11 @@ export function InteractiveTimeline() {
           {Object.entries(LOOKS).filter(([key]) => key !== 'done' || showDone).map(([key, { label, color }]) => (
             <li key={key} className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3 rounded" style={{ background: color }} />{label}</li>
           ))}
-          {showPlan && <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded border border-dashed border-[#64748b]" />Original plan</li>}
-          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="flex h-1.5 w-8 overflow-hidden rounded-full border border-navy"><span className="w-1/2 bg-navy" /></span>Days worked, then forecast</li>
+          {showPlan && <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded border border-dashed border-line-strong" />Original plan</li>}
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="flex h-1.5 w-8 overflow-hidden rounded-full border border-line-strong"><span className="w-1/2 bg-ink" /></span>Days worked, then forecast</li>
         </ul>
 
-        <div className="mt-3 min-h-16 rounded-xl bg-[#f8fafc] px-4 py-3 text-[13px]" aria-live="polite">
+        <div className="mt-3 min-h-16 rounded-xl bg-sunken px-4 py-3 text-[13px]" aria-live="polite">
           {detail ? (
             <>
               <p className="font-medium">{detail.task.key} {detail.task.title} <span className="font-normal text-muted">· {namesOf(snapshot, detail.task.assigneeIds)}</span></p>
@@ -170,9 +170,9 @@ function Week({ monday, rows, compact, month, showPlan, selected, onSelect }: We
     return inWeek(span) ? [{ t, ...span }] : [];
   }));
   const eventsOn = (day: IsoDate) => [
-    ...(forecast.approvedDeadline === day ? [{ text: 'Deadline', style: 'bg-[#b91c1c] text-white' }] : []),
-    ...(forecast.predictedFinish === day ? [{ text: 'Forecast finish', style: 'bg-navy text-white' }] : []),
-    ...forecast.milestones.filter((m) => m.committedDate === day).map((m) => ({ text: m.delayDays ? `${m.name}, late` : m.name, style: m.delayDays ? 'bg-[#fdecec] text-[#b91c1c]' : 'bg-[#e8edf3] text-[#334155]' })),
+    ...(forecast.approvedDeadline === day ? [{ text: 'Deadline', style: 'bg-bad-soft text-bad-text' }] : []),
+    ...(forecast.predictedFinish === day ? [{ text: 'Forecast finish', style: 'bg-inverse text-on-inverse' }] : []),
+    ...forecast.milestones.filter((m) => m.committedDate === day).map((m) => ({ text: m.delayDays ? `${m.name}, late` : m.name, style: m.delayDays ? 'bg-bad-soft text-bad-text' : 'bg-hover text-ink' })),
   ];
   const hasEvents = days.some((d) => eventsOn(d).length);
 
@@ -180,7 +180,7 @@ function Week({ monday, rows, compact, month, showPlan, selected, onSelect }: We
     <div className="relative">
       <div aria-hidden="true" className="absolute inset-0 grid grid-cols-7 gap-2">
         {days.map((d) => (
-          <span key={d} className={`rounded-2xl ${d === snapshot.asOf ? 'bg-[#e6ecf5]' : isWorkingDay(d, snapshot.calendar) ? 'bg-[#f8fafc]' : 'bg-[repeating-linear-gradient(135deg,#f1f5f9_0_6px,#f8fafc_6px_12px)]'}`} />
+          <span key={d} className={`rounded-2xl ${d === snapshot.asOf ? 'bg-brand-soft' : isWorkingDay(d, snapshot.calendar) ? 'bg-sunken' : 'bg-[repeating-linear-gradient(135deg,var(--color-hover)_0_6px,var(--color-sunken)_6px_12px)]'}`} />
         ))}
       </div>
       <div className={`relative grid content-start gap-2 ${compact ? 'min-h-24 pb-2' : 'min-h-80 pb-3'}`}>
@@ -188,7 +188,7 @@ function Week({ monday, rows, compact, month, showPlan, selected, onSelect }: We
           {days.map((d) => {
             const today = d === snapshot.asOf;
             const off = !isWorkingDay(d, snapshot.calendar);
-            const tone = today ? 'border-navy bg-navy text-white' : `border-line bg-white ${off || (month && !d.startsWith(month)) ? 'text-muted' : ''}`;
+            const tone = today ? 'border-inverse bg-inverse text-on-inverse' : `border-line bg-card ${off || (month && !d.startsWith(month)) ? 'text-muted' : ''}`;
             return (
               <p key={d} className={`rounded-2xl border ${tone} ${compact ? 'py-1 text-xs' : 'py-2 text-[13px]'}`}>
                 <span className={compact ? 'mr-1' : 'block text-xs uppercase'}>{weekday.format(asDate(d))}</span>
@@ -219,7 +219,7 @@ function Week({ monday, rows, compact, month, showPlan, selected, onSelect }: We
               <button
                 key={t.task.taskId} style={place(span, row)} onClick={() => onSelect(t.task.taskId)} aria-pressed={selected === t.task.taskId}
                 aria-label={`Original plan for ${t.task.key} ${t.task.title}: ${range(span)}`}
-                className={`mx-1 min-w-0 truncate rounded-lg border border-dashed px-2 text-left text-xs text-[#475569] ${compact ? 'py-0' : 'py-1'} ${selected === t.task.taskId ? 'border-navy bg-white font-semibold' : 'border-[#94a3b8] bg-white/70'}`}
+                className={`mx-1 min-w-0 truncate rounded-lg border border-dashed px-2 text-left text-xs text-muted ${compact ? 'py-0' : 'py-1'} ${selected === t.task.taskId ? 'border-ink bg-card font-semibold' : 'border-line-strong bg-card/70'}`}
               >
                 Plan: {t.task.key}
               </button>
@@ -240,20 +240,21 @@ function WorkCard({ t, span, monday, compact, style, selected, onSelect }: WorkC
   const { task } = t;
   const people = task.assigneeIds.map((id) => personName(snapshot, id));
   const state = stateOf(snapshot, t);
+  const look = LOOKS[lookOf(snapshot, t)];
   const sunday = addCalendarDays(monday, 6);
   const shown = { from: span.from < monday ? monday : span.from, to: span.to > sunday ? sunday : span.to };
   const length = calendarDaysBetween(shown.from, shown.to) + 1;
   const worked = task.status === 'done' ? length : task.actualStart ? Math.min(length, Math.max(0, calendarDaysBetween(shown.from, snapshot.asOf))) : 0;
   const strip = (
-    <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-white/80">
-      <span className="block h-full bg-navy" style={{ width: `${(worked / length) * 100}%` }} />
+    <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-current/25">
+      <span className="block h-full bg-current" style={{ width: `${(worked / length) * 100}%` }} />
     </span>
   );
   return (
     <button
-      style={{ ...style, background: LOOKS[lookOf(snapshot, t)].color }} aria-pressed={selected} onClick={() => onSelect(task.taskId)}
+      style={{ ...style, background: look.color, color: look.ink }} aria-pressed={selected} onClick={() => onSelect(task.taskId)}
       aria-label={`${task.key} ${task.title}. ${state}. ${range(span)}. ${namesOf(snapshot, task.assigneeIds)}.`}
-      className={`mx-1 min-w-0 text-left hover:brightness-[.97] ${compact ? 'rounded-lg px-2 py-1' : 'flex flex-col gap-2 rounded-2xl p-3'} ${span.from < monday ? 'rounded-l-none' : ''} ${span.to > sunday ? 'rounded-r-none' : ''} ${selected ? 'ring-2 ring-navy' : ''}`}
+      className={`mx-1 min-w-0 text-left hover:brightness-[.97] ${compact ? 'rounded-lg px-2 py-1' : 'flex flex-col gap-2 rounded-2xl p-3'} ${span.from < monday ? 'rounded-l-none' : ''} ${span.to > sunday ? 'rounded-r-none' : ''} ${selected ? 'ring-2 ring-ink ring-offset-2 ring-offset-card' : ''}`}
     >
       {compact ? (
         <>
@@ -262,12 +263,12 @@ function WorkCard({ t, span, monday, compact, style, selected, onSelect }: WorkC
         </>
       ) : (
         <>
-          <span className="self-start rounded-full bg-white/75 px-2 py-0.5 text-[11px] font-medium">{state}</span>
+          <span className="self-start rounded-full bg-current/15 px-2 py-0.5 text-[11px] font-medium"><span style={{ color: look.ink }}>{state}</span></span>
           <span className="text-sm leading-snug font-semibold">{task.title}</span>
-          <span className="text-xs text-[#334155]">{task.key} · {range(span)}</span>
+          <span className="text-xs">{task.key} · {range(span)}</span>
           <span className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
             <span className="flex gap-1">
-              {people.map((name) => <span key={name} title={name} className="grid size-6 place-items-center rounded-full bg-navy text-[10px] font-semibold text-white">{initials(name)}</span>)}
+              {people.map((name) => <span key={name} title={name} className="grid size-6 place-items-center rounded-full border border-current text-[10px] font-semibold">{initials(name)}</span>)}
               {!people.length && <span className="text-xs">Unassigned</span>}
             </span>
             <span className="text-xs font-medium">{Math.round(t.progressPercent)}% done{t.varianceDays ? `, ${difference(t.varianceDays)}` : ''}</span>

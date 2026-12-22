@@ -3,13 +3,16 @@ import type { Blocker, DeadlineRecord, Dependency, Milestone, Person, ProjectSna
 import type { Commitment, Contribution, SourceRef } from '../types/shared';
 
 /**
- * Invented demo data. The Northwind project reuses Member 4's mock project ID,
- * issue keys and people, so forecasts and drift findings describe one story.
+ * Invented demo data, and the one source for every page of the workspace:
+ * serverSeed.ts loads it into the server, which every page reads.
+ * The Northwind project reuses Member 4's mock project ID, issue keys and
+ * people, so forecasts and drift findings describe one story.
  * The date is fixed so the demo gives the same numbers on any day.
  */
 export const DEMO_AS_OF = '2026-12-22';
 const CALENDAR: WorkCalendar = { workingWeekdays: [1, 2, 3, 4, 5], holidays: ['2026-12-25', '2027-01-01'] };
-const SITE = 'https://example.atlassian.net';
+export const DEMO_SITE = 'https://example.atlassian.net';
+const SITE = DEMO_SITE;
 
 const jira = (key: string, title: string, recordedAt: string): SourceRef => ({
   evidenceId: `jira:${key}`, source: 'jira', sourceId: key, title: `${key} ${title}`, url: `${SITE}/browse/${key}`, recordedAt,
@@ -33,6 +36,14 @@ const link = (from: string, to: string, type: Dependency['type'], reason: string
 const person = (personId: string, name: string, team: string): Person => ({ personId, name, team, hoursPerDay: 8 });
 const approved = (date: string, recordedAt: string, approvedBy: string, reason: string, source: SourceRef): DeadlineRecord => ({
   date, recordedAt, approved: true, approvedBy, reason, source,
+});
+
+/** Work agreed in a meeting that is not a Jira issue. */
+const promise = (
+  commitmentId: string, projectId: string, assigneeId: string, title: string, dueDate: string, priority: Commitment['priority'],
+  sourceReference: string, confirmationStatus: Commitment['confirmationStatus'], updatedAt: string,
+): Commitment => ({
+  commitmentId, projectId, jiraIssueKey: null, assigneeId, title, description: `Action: ${title}`, dueDate, priority, status: 'open', sourceReference, confirmationStatus, updatedAt,
 });
 
 interface ProjectInput {
@@ -63,11 +74,15 @@ const northwind = project({
   tasks: [
     task({ key: 'ONB-101', title: 'Email login: backend and UI', status: 'done', team: 'Backend', assigneeIds: ['sam'], estimateHours: 40, spentHours: 40, plannedStart: '2026-11-12', plannedFinish: '2026-11-18', actualStart: '2026-11-12', actualFinish: '2026-11-18' }),
     task({ key: 'ONB-102', title: 'Google login', status: 'deferred', team: 'Backend', estimateHours: 24 }),
+    task({ key: 'ONB-103', title: 'Password reset by email', status: 'done', team: 'Backend', assigneeIds: ['sam'], estimateHours: 8, spentHours: 8, plannedStart: '2026-11-19', plannedFinish: '2026-11-19', actualStart: '2026-11-19', actualFinish: '2026-11-19' }),
     task({ key: 'ONB-104', title: 'Document upload: PDF up to 25 MB', status: 'done', team: 'Backend', assigneeIds: ['lena'], estimateHours: 24, spentHours: 24, plannedStart: '2026-11-18', plannedFinish: '2026-11-20', actualStart: '2026-11-18', actualFinish: '2026-11-20' }),
     task({ key: 'ONB-105', title: 'Upload progress indicator', status: 'in_progress', team: 'Frontend', assigneeIds: ['mia'], estimateHours: 16, remainingHours: 8, plannedStart: '2026-12-18', plannedFinish: '2026-12-21', actualStart: '2026-12-18' }),
     task({ key: 'ONB-106', title: 'Welcome email', status: 'todo', team: 'Backend', assigneeIds: ['lena'], estimateHours: 16, plannedStart: '2026-12-22', plannedFinish: '2026-12-24' }),
+    task({ key: 'ONB-107', title: 'Weekly CSV export of active clients', status: 'done', team: 'Frontend', assigneeIds: ['mia'], estimateHours: 16, spentHours: 16, plannedStart: '2026-11-26', plannedFinish: '2026-11-27', actualStart: '2026-11-26', actualFinish: '2026-11-27' }),
     task({ key: 'ONB-108', title: 'Onboarding stage filter', status: 'deferred', team: 'Frontend', estimateHours: 16 }),
     task({ key: 'ONB-109', title: 'Audit log for uploads', status: 'in_progress', team: 'Backend', assigneeIds: ['lena'], estimateHours: 24, remainingHours: 4, plannedStart: '2026-12-17', plannedFinish: '2026-12-22', actualStart: '2026-12-17' }),
+    // Nobody asked for this one, so it belongs to no milestone. Drift Intelligence reports it.
+    task({ key: 'ONB-110', title: 'Slack notification on new client signup', status: 'done', team: 'Frontend', assigneeIds: ['arjun'], estimateHours: 8, spentHours: 8, plannedStart: '2026-11-23', plannedFinish: '2026-11-23', actualStart: '2026-11-23', actualFinish: '2026-11-23' }),
     task({ key: 'ONB-120', title: 'Authentication API', status: 'in_progress', team: 'Backend', assigneeIds: ['sam'], estimateHours: 80, remainingHours: 44, plannedStart: '2026-12-07', plannedFinish: '2026-12-18', actualStart: '2026-12-08' }),
     task({ key: 'ONB-121', title: 'Authentication screens', status: 'done', team: 'Frontend', assigneeIds: ['arjun'], estimateHours: 40, spentHours: 40, plannedStart: '2026-12-14', plannedFinish: '2026-12-18', actualStart: '2026-12-14', actualFinish: '2026-12-18' }),
     task({ key: 'ONB-122', title: 'Connect screens to authentication API', status: 'todo', team: 'Frontend', assigneeIds: ['arjun'], estimateHours: 24, plannedStart: '2026-12-21', plannedFinish: '2026-12-23' }),
@@ -89,28 +104,32 @@ const northwind = project({
   milestones: [
     { milestoneId: 'auth', name: 'Authentication ready', committedDate: '2026-12-29', taskIds: ['ONB-120', 'ONB-121', 'ONB-122', 'ONB-123'] },
     { milestoneId: 'uploads', name: 'Document handling', committedDate: '2026-12-28', taskIds: ['ONB-104', 'ONB-105', 'ONB-109'] },
-    { milestoneId: 'golive', name: 'Client go-live', committedDate: '2026-12-30', taskIds: ['ONB-105', 'ONB-106', 'ONB-109', 'ONB-120', 'ONB-121', 'ONB-122', 'ONB-123', 'ONB-124'] },
+    { milestoneId: 'golive', name: 'Client go-live', committedDate: '2026-12-30', taskIds: ['ONB-101', 'ONB-103', 'ONB-105', 'ONB-106', 'ONB-107', 'ONB-109', 'ONB-120', 'ONB-121', 'ONB-122', 'ONB-123', 'ONB-124'] },
   ],
   deadlines: [approved('2026-12-30', '2026-11-06T10:00:00.000Z', 'Priya Sharma', 'Date in the signed statement of work.', page('8801', 'Statement of work', '2026-11-06T10:00:00.000Z'))],
   commitments: [
     { commitmentId: 'M-31:2', projectId: NORTHWIND, jiraIssueKey: 'ONB-120', assigneeId: 'sam', title: 'Finish the authentication API', description: 'Action: Finish the authentication API', dueDate: '2026-12-23', priority: 'critical', status: 'open', sourceReference: 'Standup, 21 Dec', confirmationStatus: 'confirmed', updatedAt: '2026-12-21T09:20:00.000Z' },
+    promise('M-31:3', NORTHWIND, 'maya', 'Get a decision from Priya on the welcome email', '2026-12-22', 'high', 'Standup, 21 Dec', 'confirmed', '2026-12-21T09:20:00.000Z'),
     { commitmentId: 'M-31:4', projectId: NORTHWIND, jiraIssueKey: null, assigneeId: null, title: 'Prepare a client demo script', description: 'Action: Prepare a client demo script', dueDate: null, priority: null, status: 'open', sourceReference: 'Standup, 21 Dec', confirmationStatus: 'pending', updatedAt: '2026-12-21T09:20:00.000Z' },
   ],
   contributions: [
     { contributionId: 'C-201', projectId: NORTHWIND, employeeId: 'sam', jiraIssueKey: 'ONB-120', date: '2026-12-17', progressPercent: 45, remainingEffortHours: 44, completedWork: ['Login and logout endpoints'], blockers: ['Waiting for the session rules'], evidenceReferences: [`${SITE}/browse/ONB-120`] },
     { contributionId: 'C-214', projectId: NORTHWIND, employeeId: 'sam', jiraIssueKey: 'ONB-120', date: '2026-12-21', progressPercent: 60, remainingEffortHours: 32, completedWork: ['Session handling'], blockers: [], evidenceReferences: [`${SITE}/browse/ONB-120`] },
     { contributionId: 'C-215', projectId: NORTHWIND, employeeId: 'mia', jiraIssueKey: 'ONB-105', date: '2026-12-21', progressPercent: 50, remainingEffortHours: 8, completedWork: ['Progress bar component'], blockers: [], evidenceReferences: [`${SITE}/browse/ONB-105`] },
+    { contributionId: 'C-216', projectId: NORTHWIND, employeeId: 'lena', jiraIssueKey: 'ONB-109', date: '2026-12-22', progressPercent: 83, remainingEffortHours: 4, completedWork: ['Code review comments answered'], blockers: [], evidenceReferences: [`${SITE}/browse/ONB-109`] },
   ],
 });
 
+const HARBOR = 'proj-billing-migration';
 const harbor = project({
-  projectId: 'proj-billing-migration',
+  projectId: HARBOR,
   key: 'HBR',
   name: 'Billing Migration',
   client: 'Harbor Logistics',
   managerId: 'ines',
   people: [
     person('ines', 'Ines Duarte', 'Delivery'),
+    person('maya', 'Maya Chen', 'Delivery'),
     person('ravi', 'Ravi Nair', 'Data'),
     person('kofi', 'Kofi Mensah', 'Data'),
     person('elena', 'Elena Petrova', 'Payments'),
@@ -142,10 +161,18 @@ const harbor = project({
     approved('2026-12-29', '2026-12-09T14:00:00.000Z', 'Harbor steering group', 'Extended to include past invoices.', page('9120', 'Steering group notes, 9 Dec', '2026-12-09T14:00:00.000Z')),
     { date: '2027-01-05', recordedAt: '2026-12-21T15:00:00.000Z', approved: false, approvedBy: null, reason: 'Requested after the payment provider delay.', source: jira('HBR-1', 'Billing Migration release', '2026-12-21T15:00:00.000Z') },
   ],
+  commitments: [
+    promise('M-25:2', HARBOR, 'maya', 'Agree a new cutover date with the steering group', '2026-12-22', 'high', 'Steering group, 17 Dec', 'pending', '2026-12-21T15:00:00.000Z'),
+    promise('M-30:3', HARBOR, 'elena', 'Ask the payment provider for a test account', '2026-12-23', 'high', 'Steering group, 21 Dec', 'confirmed', '2026-12-21T15:00:00.000Z'),
+  ],
+  contributions: [
+    { contributionId: 'C-217', projectId: HARBOR, employeeId: 'ravi', jiraIssueKey: 'HBR-12', date: '2026-12-22', progressPercent: 50, remainingEffortHours: 24, completedWork: ['Invoices for 2024 imported'], blockers: [], evidenceReferences: [`${SITE}/browse/HBR-12`] },
+  ],
 });
 
+const ATLAS = 'proj-mobile-refresh';
 const atlas = project({
-  projectId: 'proj-mobile-refresh',
+  projectId: ATLAS,
   key: 'ATL',
   name: 'Mobile App Refresh',
   client: 'Atlas Fitness',
@@ -159,17 +186,23 @@ const atlas = project({
     task({ key: 'ATL-8', title: 'Release testing', status: 'todo', team: 'QA', assigneeIds: ['ruth'], estimateHours: 16, plannedStart: '2026-12-30', plannedFinish: '2027-01-05' }),
   ],
   dependencies: [link('ATL-5', 'ATL-7', 'hard', 'Sync stores profile data.'), link('ATL-7', 'ATL-8', 'hard', 'Testing covers offline use.')],
-  milestones: [{ milestoneId: 'store', name: 'App store submission', committedDate: '2027-01-08', taskIds: ['ATL-7', 'ATL-8'] }],
+  milestones: [{ milestoneId: 'store', name: 'App store submission', committedDate: '2027-01-08', taskIds: ['ATL-3', 'ATL-4', 'ATL-5', 'ATL-7', 'ATL-8'] }],
   deadlines: [approved('2027-01-08', '2026-12-01T09:00:00.000Z', 'Atlas product team', 'Agreed release date.', page('9300', 'Release plan', '2026-12-01T09:00:00.000Z'))],
+  commitments: [
+    { ...promise('M-24:1', ATLAS, 'maya', 'Send the release plan to Atlas', '2026-12-18', 'medium', 'Design review, 15 Dec', 'confirmed', '2026-12-18T11:00:00.000Z'), status: 'completed' },
+    promise('M-32:2', ATLAS, 'maya', 'Confirm the app store submission date', '2026-12-29', 'medium', 'Release planning, 22 Dec', 'confirmed', '2026-12-22T09:00:00.000Z'),
+    promise('M-32:3', ATLAS, 'ruth', 'Share the offline sync test plan', '2026-12-29', 'medium', 'Release planning, 22 Dec', 'pending', '2026-12-22T09:00:00.000Z'),
+  ],
 });
 
+const MERIDIAN = 'proj-data-portal';
 const meridian = project({
-  projectId: 'proj-data-portal',
+  projectId: MERIDIAN,
   key: 'MER',
   name: 'Partner Data Portal',
   client: 'Meridian Health',
   managerId: 'ines',
-  people: [person('ines', 'Ines Duarte', 'Delivery'), person('kofi', 'Kofi Mensah', 'Data')],
+  people: [person('ines', 'Ines Duarte', 'Delivery'), person('maya', 'Maya Chen', 'Delivery'), person('kofi', 'Kofi Mensah', 'Data')],
   tasks: [
     task({ key: 'MER-1', title: 'Data access rules', status: 'todo', team: 'Data', assigneeIds: ['kofi'], estimateHours: 16 }),
     task({ key: 'MER-2', title: 'Partner API', status: 'todo', team: 'Data' }),
@@ -182,9 +215,45 @@ const meridian = project({
   ],
   milestones: [{ milestoneId: 'pilot', name: 'Partner pilot', committedDate: '2027-01-29', taskIds: ['MER-1', 'MER-2', 'MER-3'] }],
   deadlines: [approved('2027-01-29', '2026-12-14T09:00:00.000Z', 'Meridian sponsor', 'Date in the pilot agreement.', page('9410', 'Pilot agreement', '2026-12-14T09:00:00.000Z'))],
+  commitments: [
+    promise('M-27:2', MERIDIAN, 'maya', 'Decide whether the partner API or its documentation comes first', '2026-12-21', 'high', 'Pilot kickoff, 18 Dec', 'confirmed', '2026-12-18T10:00:00.000Z'),
+  ],
 });
 
 export const DEMO_PROJECTS: ProjectSnapshot[] = [northwind, harbor, atlas, meridian];
+
+/** Notes behind the commitments above. A commitment ID is the meeting ID and the line it came from. */
+export interface DemoMeeting { meetingId: string; projectId: string; title: string; date: string; participants: string[]; transcript: string }
+export const DEMO_MEETINGS: DemoMeeting[] = [
+  { meetingId: 'M-24', projectId: ATLAS, title: 'Design review', date: '2026-12-15', participants: ['Maya Chen', 'Jo Lindqvist', 'Dev Kapoor'], transcript: [
+    'Action: Send the release plan to Atlas | assignee: Maya Chen | due: 2026-12-18 | priority: medium',
+    'Decision: The workout cards are approved',
+  ].join('\n') },
+  { meetingId: 'M-25', projectId: HARBOR, title: 'Steering group', date: '2026-12-17', participants: ['Maya Chen', 'Ines Duarte', 'Elena Petrova'], transcript: [
+    'Decision: Payments stay in the first release',
+    'Action: Agree a new cutover date with the steering group | assignee: Maya Chen | due: 2026-12-22 | priority: high',
+  ].join('\n') },
+  { meetingId: 'M-27', projectId: MERIDIAN, title: 'Pilot kickoff', date: '2026-12-18', participants: ['Maya Chen', 'Ines Duarte', 'Kofi Mensah'], transcript: [
+    'Decision: The partner pilot starts on 29 January',
+    'Action: Decide whether the partner API or its documentation comes first | assignee: Maya Chen | due: 2026-12-21 | priority: high',
+  ].join('\n') },
+  { meetingId: 'M-30', projectId: HARBOR, title: 'Steering group', date: '2026-12-21', participants: ['Maya Chen', 'Ines Duarte', 'Elena Petrova'], transcript: [
+    'Decision: 5 January is requested but not approved yet',
+    'Action: Agree a new cutover date with the steering group | assignee: Maya Chen | due: 2026-12-24 | priority: high',
+    'Action: Ask the payment provider for a test account | assignee: Elena Petrova | due: 2026-12-23 | priority: high',
+  ].join('\n') },
+  { meetingId: 'M-31', projectId: NORTHWIND, title: 'Standup', date: '2026-12-21', participants: ['Maya Chen', 'Sam Okoye', 'Lena Fischer', 'Mia Torres'], transcript: [
+    'Decision: Client go-live stays on 30 December',
+    'Action: Finish the authentication API | assignee: Sam Okoye | due: 2026-12-23 | priority: critical',
+    'Action: Get a decision from Priya on the welcome email | assignee: Maya Chen | due: 2026-12-22 | priority: high',
+    'Action: Prepare a client demo script',
+  ].join('\n') },
+  { meetingId: 'M-32', projectId: ATLAS, title: 'Release planning', date: '2026-12-22', participants: ['Maya Chen', 'Jo Lindqvist', 'Ruth Amadi'], transcript: [
+    'Decision: Offline sync goes into this release',
+    'Action: Confirm the app store submission date | assignee: Maya Chen | due: 2026-12-29 | priority: medium',
+    'Action: Share the offline sync test plan | assignee: Ruth Amadi | due: 2026-12-29 | priority: medium',
+  ].join('\n') },
+];
 
 export function createDemoSource(): SnapshotSource {
   const find = (id: string) => {

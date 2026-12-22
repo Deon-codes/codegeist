@@ -1,12 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createDemoSource } from '../fixtures/demo';
-import { WorkspaceProvider } from '../services/workspace';
 import '../styles.css';
+import { AuthProvider } from './auth';
 import { Shell } from './Shell';
+import { startTheme } from './theme';
 
-// Local Project Lead Workspace on demo data. The shared app can mount each page itself.
-const source = createDemoSource();
-createRoot(document.getElementById('root')!).render(
-  <StrictMode><WorkspaceProvider source={source}><Shell /></WorkspaceProvider></StrictMode>,
-);
+// The session cookie and the Google and Atlassian callbacks belong to 127.0.0.1.
+if (location.hostname === 'localhost') location.hostname = '127.0.0.1';
+else {
+  startTheme();
+  createRoot(document.getElementById('root')!).render(<StrictMode><AuthProvider><Shell /></AuthProvider></StrictMode>);
+}

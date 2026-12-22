@@ -5,6 +5,8 @@ export interface Meeting { meetingId: string; title: string; date: string; timeZ
 export interface Instruction { meetingId: string; sourceReference: string; date: string; text: string; sourceExcerpt?:string; instructionType?:'commitment'|'deadline-revision'|'delegation'|'acceptance'; assigneeId: string | null; assigneeName?:string; previousAssigneeId?:string|null; previousAssigneeName?:string; dueDate: string | null; previousDueDate?:string|null; priority: Priority | null; confidence?:number; sourceEntryId?:string; startTime?:string; timestampMs?:number }
 export interface Commitment {
   commitmentId: string; projectId: string | null; jiraIssueKey: string | null; assigneeId: string | null; assigneeName?:string; title: string; description: string; sourceExcerpt?:string; confidence?:number; originEmployeeId?:string; timestampMs?:number; dueDate: string | null; priority: Priority | null; status: 'open' | 'completed'; meetingId: string; sourceReference: string; createdAt: string; updatedAt: string; confirmationStatus: 'pending' | 'confirmed' | 'rejected' | 'clarification'; conflictFlags: string[]; history: Instruction[];
+  /** Set by the server. `managedBy` means a project lead decides the owner, date and priority. */
+  taskId?:string; managedBy?:string; progressPercent?:number; remainingHours?:number; blocker?:{description:string;reportedAt:string}|null; correctiveFor?:string;
 }
 export interface JiraAdapter { find(task: Commitment): Promise<string[]>; upsert(task: Commitment, existingKey: string | null): Promise<string> }
 /** Implement using Member 5's authenticated data access, storage and permissions. */
