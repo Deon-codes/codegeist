@@ -8,9 +8,12 @@ import type { ProjectDataPort, ProjectConfig, ProjectSnapshot, DeadlineRecord, S
  * (client, milestones, client-approved deadlines) comes from ProjectConfig in KVS.
  * Network access is injected so this file is testable without Forge.
  */
-export interface JiraRequester {
-  /** Runs a JQL search and returns every matching issue (pages followed). */
+/** Search only: what the data sources need. */
+export interface JiraSearch {
   searchIssues(jql: string, fields: readonly string[], expandChangelog: boolean): Promise<JiraIssue[]>;
+}
+
+export interface JiraRequester extends JiraSearch {
   listProjects(): Promise<{ key: string; name: string }[]>;
 }
 
