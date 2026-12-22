@@ -11,7 +11,7 @@ All code lives in `modules/project-drift/`. It does not touch shared app files.
 modules/project-drift/
   package.json               scripts: typecheck, test, eval, dashboard, dashboard:build
   tsconfig.json
-  vite.config.ts             local dashboard server (127.0.0.1:5173)
+  vite.config.ts             local dashboard server (127.0.0.1:5177)
   index.html                 dashboard page entry
   src/
     index.ts                 public entry point
@@ -34,7 +34,7 @@ npm install
 npm run typecheck
 npm test
 npm run eval
-npm run dashboard        # local dashboard at http://127.0.0.1:5173
+npm run dashboard        # local dashboard at http://127.0.0.1:5177
 npm run dashboard:build  # production build of the dashboard
 ```
 
