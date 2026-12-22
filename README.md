@@ -4,8 +4,11 @@ Team development workspace for **Atlassian Codegeist 2026**, built on **Atlassia
 
 ## Current Stage
 
-**Environment & Onboarding Preparation Only.**
-We have not selected an application idea or architecture yet. Do not build product features, provision shared sites, or enable paid services.
+**Environment & Onboarding Preparation, plus Member 2 module implementation.**
+Member 2 has built the **Daily Contribution Intelligence** dashboard as a self-contained React + TypeScript module with Demo Data and a Jira provider adapter. Shared Forge integration is still pending Member 5. Do not provision shared sites or enable paid services.
+
+- Run the module: see [docs/member-2-daily-contribution.md](docs/member-2-daily-contribution.md) (`npm install`, `npm run dev`, `npm test`, `npm run build`).
+- Live Jira is not connected yet. The dashboard shows clearly labelled **Demo Data** by default.
 
 ## Strict Zero-Cost Policy ($0 Budget)
 
