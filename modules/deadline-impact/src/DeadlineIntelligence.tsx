@@ -84,12 +84,12 @@ export function DeadlinePage({ target }: { target?: { section: string | null } }
           </select>
         </label>
       </PageHeader>
-      <div className="sticky top-0 z-10 -mx-6 mb-4 flex flex-wrap items-center justify-between gap-x-6 border-b border-line bg-canvas px-6">
-        <nav aria-label="Views" className="flex gap-5 overflow-x-auto">
+      <div className="sticky top-0 z-10 -mx-6 mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 bg-canvas px-6 py-2">
+        <nav aria-label="Views" className="flex gap-1 overflow-x-auto rounded-full bg-card p-1 shadow-(--card-shadow)">
           {VIEWS.map(({ title }, i) => (
             <button
               key={title} aria-current={view === i ? 'true' : undefined} onClick={() => setView(i)}
-              className={`border-b-2 py-3 text-sm font-medium whitespace-nowrap ${view === i ? 'border-navy text-ink' : 'border-transparent text-muted hover:text-ink'}`}
+              className={`rounded-full px-4 py-1.5 text-[13px] font-medium whitespace-nowrap ${view === i ? 'bg-brand text-on-brand' : 'text-muted hover:bg-hover hover:text-ink'}`}
             >
               {title}
             </button>
@@ -110,7 +110,7 @@ export function DeadlinePage({ target }: { target?: { section: string | null } }
           return (
             <section key={id} id={id} aria-labelledby={`${id}-title`} className="scroll-mt-16">
               <h2 id={`${id}-title`}>
-                <button aria-expanded={isOpen} onClick={() => toggle(id)} className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-left ${isOpen ? 'py-2' : 'card px-5 py-4 hover:border-[#94a3b8]'}`}>
+                <button aria-expanded={isOpen} onClick={() => toggle(id)} className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-left ${isOpen ? 'py-2' : 'card px-5 py-4 hover:border-line-strong'}`}>
                   <Icon name="chevron" className={`size-4 text-muted ${isOpen ? 'rotate-90' : ''}`} />
                   <span className="text-base font-semibold">{title}</span>
                   <span className="text-[13px] text-muted">{section.summary(current, scenario)}</span>

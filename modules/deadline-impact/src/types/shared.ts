@@ -12,7 +12,8 @@ export type IsoTimestamp = string;
 /** Same shape as `SourceRef` in Member 4's project-drift module. */
 export interface SourceRef {
   evidenceId: string;
-  source: 'meeting' | 'jira' | 'confluence' | 'bitbucket' | 'test';
+  /** 'chronosync' marks something recorded here, not in a connected product. */
+  source: 'meeting' | 'jira' | 'confluence' | 'bitbucket' | 'test' | 'chronosync';
   sourceId: string;
   title: string;
   url: string;

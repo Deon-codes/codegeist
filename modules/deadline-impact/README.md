@@ -10,24 +10,24 @@ Needs Node.js 22 or 24. From `modules/deadline-impact/`:
 
 ```bash
 npm ci
-npm run dev        # http://127.0.0.1:5176
 npm test
 npm run typecheck
 npm run build
 ```
 
-## Project Lead Workspace
+## The unified workspace
 
-`npm run dev` opens a local workspace with a sidebar and three pages: a Dashboard, this module's Deadline Intelligence, and Member 4's Drift Intelligence. Install Member 4's module once:
+`src/workspace/` is the ChronoSync app: sign-in, both workspaces and their navigation. Run it from the repository root, which also starts the server it needs. See the [root README](../../README.md#run-the-unified-workspace) for accounts.
 
 ```bash
-npm --prefix ../project-drift ci
+npm run workspace  # http://127.0.0.1:5176
 ```
 
-- `src/workspace/` holds the sidebar, top bar and Dashboard. The module itself does not depend on it.
-- Dashboard figures come from both engines. Only the Northwind project has drift data.
-- Member 4's code is unchanged. `drift.css` styles their class names, so it needs an update if they rename any.
-- Project Intelligence, Team Execution and Daily Contributions are listed as "Soon". No module provides them here yet.
+- The Deadline Impact module itself does not depend on this folder.
+- **Pages.** `navigation.ts` lists the pages of each role. Employee pages are Member 1's app at `#/me`. This only decides what is drawn: the server checks every request.
+- **Data.** `lead.tsx` loads the projects this person leads from the server and refreshes every five seconds. `contributions.ts` turns them into the shape Member 2's page reads. In demo mode the server gets its data from `serverSeed.ts`, which reads `src/fixtures/demo.ts` and Member 4's sample drift data.
+- **Look.** `src/theme.css` has the colours for light and dark mode. `personal.css`, `contributions.css` and `drift.css` apply them to the other members' class names, so they need an update if a class is renamed.
+- Only the Northwind project has drift data.
 
 ## The page
 

@@ -6,7 +6,8 @@ import {analyzeMeeting,type MeetingAnalysis,type MeetingAnalysisProvider} from '
 export type Project = {id:string; name:string; key:string};
 export type Space = {id:string; name:string};
 export type Page = {id:string; title:string};
-export type Workspace = {employee:{accountId:string; name:string}; members?:WorkspaceMember[]; projects:Project[]; meetings:Meeting[]; tasks:Commitment[]; siteUrl?:string; demo:boolean; jiraConnected?:boolean};
+export type Workspace = {employee:{accountId:string; name:string}; members?:WorkspaceMember[]; projects:Project[]; meetings:Meeting[]; tasks:Commitment[]; siteUrl?:string; demo:boolean; jiraConnected?:boolean; today?:string; warning?:string};
+export type ProgressReport = {commitmentId:string; progressPercent?:number; remainingHours?:number; note?:string; blocker?:string|null};
 export type Connection = {configured:boolean; jira:boolean; confluence:boolean; googleConfigured?:boolean; google?:boolean; googleCalendar?:boolean; groq?:{configured:boolean;freeTierConfirmed:boolean;model:string;supported:boolean}; message?:string};
 export type GoogleCalendarEvent = {id:string;title:string;start:{date?:string;dateTime?:string;timeZone?:string};end:{date?:string;dateTime?:string;timeZone?:string};description:string;location:string;htmlLink:string;meetingLink:string;timeZone:string;status:string};
 export type MeetConference = {name:string;startTime:string;endTime?:string};
@@ -15,6 +16,7 @@ export const meetWatches=()=>api<MeetWatch[]>('google/watches');
 export interface WorkspaceAdapter extends PersonalAdapter {
   analyze?:MeetingAnalysisProvider;
   revision?():Promise<string>;
+  reportProgress?(report:ProgressReport):Promise<Workspace>;
   processMeeting?(meeting:Meeting):Promise<Workspace>;
   workspace():Promise<Workspace>;
   persist(meetings:Meeting[], tasks:Commitment[]):Promise<void>;
@@ -26,7 +28,7 @@ const storageKey='chronosync-demo-v2';
 
 export async function api<T>(path:string, init?:RequestInit):Promise<T> {
   const response=await fetch(`/api/${path}`,{...init,credentials:'same-origin',headers:{'Content-Type':'application/json',...init?.headers}});
-  if(!response.ok) {const body=await response.json().catch(()=>({error:'Atlassian integration unavailable.'}));throw new Error(body.error||`Request failed (${response.status})`);}
+  if(!response.ok) {const body=await response.json().catch(()=>({error:'Atlassian integration unavailable.'}));if(body.code==='signed_out')window.dispatchEvent(new Event('chronosync:signed-out'));throw new Error(body.error||`Request failed (${response.status})`);}
   return response.json() as Promise<T>;
 }
 
@@ -45,5 +47,5 @@ export async function createDemoAdapter():Promise<WorkspaceAdapter> {
 export function createLiveAdapter():WorkspaceAdapter {
   const workspace=()=>api<Workspace>('workspace');
   const persist=(meetings:Meeting[],tasks:Commitment[])=>api<void>('workspace',{method:'PUT',body:JSON.stringify({meetings,tasks})});
-  return {processMeeting:meeting=>api<Workspace>('workspace/meetings/process',{method:'POST',body:JSON.stringify(meeting)}),revision:async()=>(await api<{revision:string}>('workspace/revision')).revision,workspace,persist,employee:async()=> (await workspace()).employee,meetings:async()=> (await workspace()).meetings,commitments:async()=> (await workspace()).tasks,save:async tasks=>persist((await workspace()).meetings,tasks),spaces:()=>api('spaces'),pages:id=>api(`pages?spaceId=${encodeURIComponent(id)}`),page:id=>api(`page?id=${encodeURIComponent(id)}`),jira:{find:task=>api(`jira/matches?id=${encodeURIComponent(task.commitmentId)}`),upsert:(task,key)=>api('jira/sync',{method:'POST',body:JSON.stringify({commitmentId:task.commitmentId,key})})}};
+  return {processMeeting:meeting=>api<Workspace>('workspace/meetings/process',{method:'POST',body:JSON.stringify(meeting)}),reportProgress:report=>api<Workspace>('workspace/tasks/progress',{method:'POST',body:JSON.stringify(report)}),revision:async()=>(await api<{revision:string}>('workspace/revision')).revision,workspace,persist,employee:async()=> (await workspace()).employee,meetings:async()=> (await workspace()).meetings,commitments:async()=> (await workspace()).tasks,save:async tasks=>persist((await workspace()).meetings,tasks),spaces:()=>api('spaces'),pages:id=>api(`pages?spaceId=${encodeURIComponent(id)}`),page:id=>api(`page?id=${encodeURIComponent(id)}`),jira:{find:task=>api(`jira/matches?id=${encodeURIComponent(task.commitmentId)}`),upsert:(task,key)=>api('jira/sync',{method:'POST',body:JSON.stringify({commitmentId:task.commitmentId,key})})}};
 }

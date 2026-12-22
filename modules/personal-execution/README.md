@@ -1,18 +1,42 @@
 # ChronoSync — Personal Execution Assistant
 
-## Run the standalone app
+This module is the Employee Workspace of ChronoSync and holds the server for the whole app.
 
-From `modules/personal-execution` with Node.js 22 or 24:
+## Run it
+
+Use the unified workspace: see the [root README](../../README.md#run-the-unified-workspace). From this folder, with Node.js 22 or 24:
 
 ```sh
 npm ci
 npm run typecheck
 npm test
-npm run build
-npm start
+npm start          # the server, http://127.0.0.1:5175
+npm run dashboard  # this module alone on sample data, http://127.0.0.1:5174
 ```
 
-Open http://127.0.0.1:5175. Without OAuth configuration, the application explicitly labels the sample workspace as demo data and reports both integrations as disconnected. Demo meetings, commitments and Jira mappings persist in browser storage. `npm run dashboard` starts the Vite developer server at port 5174, with `/api` proxied to the standalone server at port 5175.
+`npm start` also serves the built workspace from `../deadline-impact/dist`. The module alone keeps its sample meetings and tasks in browser storage and needs no account.
+
+## Sign-in and permissions
+
+Every `/api` request goes through `app-api.js`, which finds the signed-in person before any module code runs.
+
+| File | Holds |
+|---|---|
+| `auth.js` | Accounts, passwords (scrypt), sessions, sign-in limits, invitations, Google sign-in |
+| `app-api.js` | The gate for every request |
+| `lead-api.js` | Management actions, only for the projects a person leads |
+| `project-state.js` | The rules for the shared project record |
+| `storage.js` | JSON files and the append-only audit log |
+
+- **Sessions** are random tokens in an `HttpOnly`, `SameSite=Lax` cookie, and `Secure` when `CHRONOSYNC_APP_URL` is https. Only a hash is stored. They end after 2 hours without use or 12 hours in total.
+- **Requests that change something** must come from an allowed origin.
+- **Sign-in limit:** 5 attempts per email and address in 15 minutes, with wider limits per email and per address. The counts are in memory and restart with the server.
+- **Isolation:** people read and change only their own tasks, inside projects they belong to. Leads read and change only projects they lead. Transcripts are not part of what leads see.
+- **Tasks set by a lead:** the employee can confirm, ask for clarification, report progress and blockers, and finish them. They cannot change the owner, date or priority.
+- **Shared record:** an employee's update changes the project task, the daily contribution, the blocker and the drift evidence together. Leadership pages read that record. Commitment IDs, evidence and Jira keys stay the same.
+- **Audit:** assignments, date and priority changes, deadlines, baseline decisions, corrective actions and invitations are added to `audit.jsonl`.
+- **Integrations** belong to the person who connected them. Someone else who signs in on the same browser cannot use them. Data saved before accounts existed moves to a person the first time they reconnect.
+- **Limits:** one server process with JSON files on disk. A deployment needs shared encrypted storage and a shared sign-in counter.
 
 ## Meeting Assistant
 
@@ -79,7 +103,7 @@ The standalone server loads missing variables from the repository-root `.env` be
 npx web-push generate-vapid-keys --json
 ```
 
-Set the returned `publicKey` as `VAPID_PUBLIC_KEY`, the `privateKey` as `VAPID_PRIVATE_KEY`, and a real contact such as `mailto:you@example.com` as `VAPID_SUBJECT` in the repository-root `.env`. Never expose the private key in browser code or commit it. The Notifications page's **Send Test Notification** button requests permission and displays a real browser/OS notification on the current device; if no eligible task exists, it labels the notification as a demo. Enable scheduled reminders and use the test button to register the browser's push subscription. The server checks authenticated task state every minute while `npm start` is running and persists device subscriptions, preferences, and delivery attempts in `.data/notifications/`. It does not use a paid push service. Browser permission and push-service support are required; use `http://127.0.0.1:5175` locally or HTTPS in production. Unsupported/denied browsers can still use the local app but cannot receive device notifications. A stopped server cannot deliver scheduled reminders.
+Set the returned `publicKey` as `VAPID_PUBLIC_KEY`, the `privateKey` as `VAPID_PRIVATE_KEY`, and a real contact such as `mailto:you@example.com` as `VAPID_SUBJECT` in the repository-root `.env`. Never expose the private key in browser code or commit it. The Notifications page's **Send Test Notification** button requests permission and displays a real browser/OS notification on the current device; if no eligible task exists, it labels the notification as a demo. Enable scheduled reminders and use the test button to register the browser's push subscription. The server checks authenticated task state every minute while `npm start` is running and persists device subscriptions, preferences, and delivery attempts in `.data/notifications/`. It does not use a paid push service. Browser permission and push-service support are required; use `http://127.0.0.1:5176` locally or HTTPS in production. Unsupported/denied browsers can still use the local app but cannot receive device notifications. A stopped server cannot deliver scheduled reminders.
 
 These features are local-server integrations and do not provision or deploy a shared Forge environment. A shared multi-instance deployment would need separately approved durable storage and a single coordinated scheduler.
 

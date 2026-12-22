@@ -55,8 +55,8 @@ export function RiskRegister() {
         <Card fold="closed" title={`Data quality (${forecast.dataIssues.length})`} hint="Gaps that make this forecast less certain">
           <ul className="grid gap-2">
             {forecast.dataIssues.map((i) => (
-              <li key={i.issueId} className="flex flex-wrap items-baseline gap-2 rounded-xl bg-[#f8fafc] px-3 py-2.5 text-[13px]">
-                <span className={`font-semibold ${i.severity === 'blocking' ? 'text-[#b91c1c]' : 'text-muted'}`}>{i.severity === 'blocking' ? 'Stops the forecast' : 'Note'}</span>
+              <li key={i.issueId} className="flex flex-wrap items-baseline gap-2 rounded-xl bg-sunken px-3 py-2.5 text-[13px]">
+                <span className={`font-semibold ${i.severity === 'blocking' ? 'text-bad-text' : 'text-muted'}`}>{i.severity === 'blocking' ? 'Stops the forecast' : 'Note'}</span>
                 <span className="min-w-0 flex-1 basis-64">{i.message}</span>
               </li>
             ))}

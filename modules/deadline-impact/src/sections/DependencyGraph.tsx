@@ -12,9 +12,9 @@ type TaskNode = Node<{ forecast: TaskForecast; blocked: boolean; chosen: boolean
 
 function TaskCard({ data: { forecast: t, blocked, chosen } }: NodeProps<TaskNode>) {
   const done = t.task.status === 'done';
-  const tone = done ? 'border-[#bfe3d9] bg-[#f1faf7]' : t.isCritical ? 'border-brand bg-[#f1f5fd]' : 'border-[#cbd5e1] bg-white';
+  const tone = done ? 'border-line bg-sunken' : t.isCritical ? 'border-brand bg-brand-soft' : 'border-line-strong bg-card';
   return (
-    <div className={`w-52 rounded-xl border-2 px-3 py-2 text-left ${tone} ${chosen ? 'ring-4 ring-[#c7d3f2]' : ''}`}>
+    <div className={`w-52 rounded-xl border-2 px-3 py-2 text-left ${tone} ${chosen ? 'ring-4 ring-sky' : ''}`}>
       <Handle type="target" position={Position.Left} className="!opacity-0" />
       <div className="flex items-center justify-between gap-2 text-xs text-muted">
         <span>{t.task.key}</span>
@@ -71,7 +71,7 @@ export function DependencyGraph() {
   };
   const edges: Edge[] = forecast.dependencies.map((d) => {
     const critical = onPath(d.from, d.to);
-    const color = critical ? '#3454b4' : '#a3aebd';
+    const color = critical ? 'var(--color-brand)' : 'var(--color-idle)';
     return {
       id: d.dependencyId, source: d.from, target: d.to, zIndex: critical ? 1 : 0,
       style: { stroke: color, strokeWidth: critical ? 3 : 1.5, strokeDasharray: d.type === 'soft' ? '6 5' : undefined },
@@ -84,15 +84,15 @@ export function DependencyGraph() {
 
   return (
     <>
-      {cycle && <p role="alert" className="rounded-xl bg-[#fff1cc] px-4 py-3 text-[13px] text-[#6b4500]">{cycle.message}</p>}
+      {cycle && <p role="alert" className="rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn-text">{cycle.message}</p>}
       <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
-        <Card title="Task dependencies" action={<Legend items={[{ label: 'Critical path', color: '#3454b4' }, { label: 'Must finish first', color: '#a3aebd' }, { label: 'Preferred order', color: '#a3aebd', dashed: true }]} />}>
+        <Card title="Task dependencies" action={<Legend items={[{ label: 'Critical path', color: 'var(--color-brand)' }, { label: 'Must finish first', color: 'var(--color-idle)' }, { label: 'Preferred order', color: 'var(--color-idle)', dashed: true }]} />}>
           {nodes.length ? (
             <div className="h-[460px] overflow-hidden rounded-xl border border-line">
               <ReactFlow
                 nodes={nodes}
                 edges={edges}
-                forceColorMode="light"
+                
                 nodeTypes={nodeTypes}
                 onNodeClick={(_, node) => setSelected(node.id)}
                 onSelectionChange={({ nodes: picked }) => picked[0] && setSelected(picked[0].id)}
@@ -105,7 +105,7 @@ export function DependencyGraph() {
                 preventScrolling={false}
                 zoomOnScroll={false}
               >
-                <Background color="#e2e8f0" />
+                <Background color="var(--color-line)" />
                 <Controls showInteractive={false} />
               </ReactFlow>
             </div>
@@ -131,7 +131,7 @@ export function DependencyGraph() {
                 <span>If it takes {workingDays(slip)} longer</span>
                 <input type="range" min={1} max={10} value={slip} onChange={(e) => setSlip(Number(e.target.value))} />
               </label>
-              <div className="mt-3 rounded-xl bg-[#f8fafc] p-3 text-[13px]" aria-live="polite">
+              <div className="mt-3 rounded-xl bg-sunken p-3 text-[13px]" aria-live="polite">
                 <p className="font-medium">
                   {cascade.projectDays > 0 ? `Delivery moves ${workingDays(cascade.projectDays)}, to ${formatDate(cascade.finish)}.` : 'Delivery date does not change.'}
                 </p>

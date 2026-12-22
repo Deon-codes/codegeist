@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {appUrl} from './origins.js';
 import {extract,reconcile} from './src/index.js';
 
 const clientId=process.env.GOOGLE_CLIENT_ID;
@@ -50,15 +51,39 @@ async function meetRequest(session,path,params={}){
 export function getGoogleSession(req){const session=sessions.get(sessionId(req));return session&&session.validUntil>Date.now()?session:null;}
 export function googleStatus(req){const session=getGoogleSession(req);return {googleConfigured:configured,google:!!session?.meetAuthorized,googleCalendar:!!session?.calendar};}
 export function googleAuthorizationFlow(state){return authorizations.get(state)?.flow||'meet';}
-export async function connectGoogle(req,res){
+async function exchange(code){return googleRequest('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,code,grant_type:'authorization_code'})});}
+/** Sign-in asks only who someone is. It gives no access to Meet or Calendar, and keeps no token. */
+export async function startGoogleSignIn(req,res){
+  if(!configured)throw fail('Google sign-in is not configured.',503);
+  const origin=new URL(redirectUri).origin;
+  if(req.headers.host!==new URL(origin).host){res.writeHead(302,{Location:`${origin}/api/auth/google`});res.end();return;}
+  const id=randomUUID(),state=randomUUID(),now=Date.now();
+  for(const [key,record] of authorizations)if(record.expires<=now)authorizations.delete(key);
+  authorizations.set(state,{id,flow:'sign-in',expires:now+600000});
+  const params=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:'code',scope:'openid email profile',state,prompt:'select_account'});
+  res.writeHead(302,{Location:`https://accounts.google.com/o/oauth2/v2/auth?${params}`,'Set-Cookie':oauthCookie(id)});res.end();
+}
+export async function finishGoogleSignIn(req,url){
+  const state=url.searchParams.get('state'),record=authorizations.get(state),code=url.searchParams.get('code');
+  if(!record||record.flow!=='sign-in'||record.expires<Date.now()||record.id!==oauthId(req))throw fail('Google sign-in expired. Try again.',403);
+  authorizations.delete(state);
+  if(!code)throw fail('Google sign-in was cancelled.',403);
+  const token=await exchange(code),profile=await googleRequest('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${token.access_token}`}});
+  if(!profile.sub)throw fail('Google account identity could not be verified.',403);
+  return profile;
+}
+export {clearOAuthCookie};
+export async function connectGoogle(req,res,identity=null){
   if(!configured)throw fail('Google Meet OAuth is not configured.',503);
   // Start OAuth at the registered callback origin, even when Vite or localhost initiated the request.
   const origin=new URL(redirectUri).origin;
   if(req.headers.host!==new URL(origin).host){res.writeHead(302,{Location:`${origin}/api/google/connect`});res.end();return;}
-  const id=sessionId(req)||oauthId(req)||randomUUID(),state=randomUUID();
+  const userId=identity?.user.id??null,held=sessions.get(sessionId(req));
+  // Another person's connection in this browser is never reused.
+  const id=held&&(held.ownerUserId??null)!==userId?randomUUID():sessionId(req)||oauthId(req)||randomUUID(),state=randomUUID();
   const now=Date.now();
   for(const [key,record] of authorizations)if(record.expires<=now)authorizations.delete(key);
-  authorizations.set(state,{id,expires:now+1800000});
+  authorizations.set(state,{id,userId,expires:now+1800000});
   const params=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:'code',scope:`openid profile ${scope}`,state,access_type:'offline',prompt:'consent'});
   res.writeHead(302,{Location:`https://accounts.google.com/o/oauth2/v2/auth?${params}`,'Set-Cookie':oauthCookie(id)});res.end();
 }
@@ -70,23 +95,24 @@ export async function connectGoogleCalendar(req,res,identity){
   if(req.headers.host!==new URL(origin).host){res.writeHead(302,{Location:`${origin}/api/google/calendar/connect`});res.end();return;}
   const state=randomUUID(),now=Date.now();
   for(const [key,record] of authorizations)if(record.expires<=now)authorizations.delete(key);
-  authorizations.set(state,{id:session.id,sub:session.sub,ownerAccountId:identity.employee.accountId,ownerSiteId:identity.site.id,ownerSessionId:identity.site.id==='google-meet'?session.id:employeeSessionId(req),flow:'calendar',expires:now+1800000});
+  authorizations.set(state,{id:session.id,sub:session.sub,ownerAccountId:identity.employee.accountId,ownerSiteId:identity.site.id,userId:identity.user?.id??null,ownerSessionId:identity.site.id==='google-meet'?session.id:identity.sessionId??employeeSessionId(req),flow:'calendar',expires:now+1800000});
   const params=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:'code',scope:calendarScope,state,access_type:'offline',prompt:'consent',include_granted_scopes:'true'});
   res.writeHead(302,{Location:`https://accounts.google.com/o/oauth2/v2/auth?${params}`,'Set-Cookie':oauthCookie(session.id)});res.end();
 }
-export async function googleCallback(req,res,url){
+export async function googleCallback(req,res,url,identity=null,onConnected=async()=>{}){
   const state=url.searchParams.get('state'),record=authorizations.get(state);
   const code=url.searchParams.get('code');
   if(!record||record.expires<Date.now())throw fail('The Google authorization request expired or was already used. Click Connect Google Meet to start again.',403);
   if(record.id!==oauthId(req))throw fail('The Google authorization session cookie is missing. Reconnect from http://127.0.0.1:5175 in the same browser tab.',403);
+  if((record.userId??null)!==(identity?.user.id??null))throw fail('You signed in as someone else while connecting Google. Start the connection again.',403);
   authorizations.delete(state);
   if(url.searchParams.get('error')==='access_denied')throw fail('Google access was declined. Click Connect Google Meet and grant the requested permissions.',403);
   if(!code)throw fail('Google did not return an authorization code. Start the connection again.',403);
   if(record.flow==='calendar'){
     const existing=sessions.get(record.id);
     if(!existing||existing.sub!==record.sub||!existing.meetAuthorized)throw fail('The Google Meet session changed. Reconnect and authorize Calendar again.',403);
-    if(record.ownerSiteId!=='google-meet'&&(!record.ownerSessionId||record.ownerSessionId!==employeeSessionId(req)))throw fail('The authenticated employee session changed. Reconnect Google Calendar.',403);
-    const token=await googleRequest('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,code,grant_type:'authorization_code'})});
+    if(record.ownerSiteId!=='google-meet'&&(!record.ownerSessionId||record.ownerSessionId!==(identity?.sessionId??employeeSessionId(req))))throw fail('The authenticated employee session changed. Reconnect Google Calendar.',403);
+    const token=await exchange(code);
     if(!token.scope?.split(' ').includes(calendarScope))throw fail('Grant the requested Google Calendar event access to continue.',403);
     const profile=await googleRequest('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${token.access_token}`}});
     if(profile.sub!==existing.sub)throw fail('The Calendar account must match the connected Google Meet account.',403);
@@ -94,16 +120,16 @@ export async function googleCallback(req,res,url){
     existing.calendarOwnerAccountId=record.ownerAccountId;
     existing.calendarOwnerSiteId=record.ownerSiteId;
     sessions.set(record.id,existing);
-    res.writeHead(302,{Location:'/#/calendar','Set-Cookie':[clearOAuthCookie]});res.end();return;
+    res.writeHead(302,{Location:`${appUrl}/#/calendar`,'Set-Cookie':[clearOAuthCookie]});res.end();return;
   }
-  const token=await googleRequest('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,code,grant_type:'authorization_code'})});
+  const token=await exchange(code);
   if(!token.scope?.split(' ').includes(scope))throw fail('Grant access to Google Meet to continue.',403);
   const profile=await googleRequest('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${token.access_token}`}});
   if(!profile.sub)throw fail('Google account identity could not be verified.',403);
   const id=record.id,previous=sessions.get(id);
   const sameAccount=previous?.sub===profile.sub;
-  const session={...(sameAccount?previous:{}),id,sub:profile.sub,token:token.access_token,refreshToken:token.refresh_token||(sameAccount?previous.refreshToken:undefined),expires:Date.now()+token.expires_in*1000,validUntil:Date.now()+8*3600000,meetAuthorized:true,employee:{accountId:`google:${profile.sub}`,name:profile.name||'Google employee'},site:{id:'google-meet'}};
-  sessions.set(id,session);res.writeHead(302,{Location:'/#/meetings','Set-Cookie':[cookie(id),clearOAuthCookie]});res.end();
+  const session={...(sameAccount?previous:{}),id,sub:profile.sub,token:token.access_token,refreshToken:token.refresh_token||(sameAccount?previous.refreshToken:undefined),expires:Date.now()+token.expires_in*1000,validUntil:Date.now()+8*3600000,meetAuthorized:true,ownerUserId:record.userId??null,employee:{accountId:`google:${profile.sub}`,name:profile.name||'Google employee'},site:{id:'google-meet'}};
+  sessions.set(id,session);await onConnected(session);res.writeHead(302,{Location:`${appUrl}/#/meetings`,'Set-Cookie':[cookie(id),clearOAuthCookie]});res.end();
 }
 export function googleCalendarAuthorized(session,identity){
   return Boolean(session?.calendar&&session.calendarOwnerAccountId===identity?.employee?.accountId&&session.calendarOwnerSiteId===identity?.site?.id);

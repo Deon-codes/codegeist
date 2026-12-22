@@ -1,0 +1,82 @@
+/* Puts Member 1's page on the shared theme (src/theme.css). Loaded after its own stylesheets, only inside this workspace. */
+.embedded-module-root {
+  --muted: var(--color-muted); --line: var(--color-line);
+  font-family: var(--font-sans); color: var(--color-ink); background: transparent; color-scheme: inherit; scrollbar-color: inherit;
+}
+.shell, .loading { min-height: 0; max-width: 1440px; }
+.loading { padding: 80px 24px; }
+
+/* The workspace around this app has the navigation, search, alerts and account menu. */
+.shell aside, .shell .workspace > header { display: none; }
+
+button, input, select, textarea, .meet-join { background: var(--color-card); border-color: var(--color-line); color: var(--color-ink); }
+button { border-radius: 999px; font-weight: 500; }
+input, select, textarea { border-radius: 12px; }
+button:hover, .history-item:hover, .segmented button:hover { background: var(--color-hover); border-color: var(--color-line-strong); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline-color: var(--color-brand); }
+.primary, .primary:hover { background: var(--color-brand); border-color: var(--color-brand); color: var(--color-on-brand); }
+.primary:hover { filter: brightness(.9); }
+.toggle input { accent-color: var(--color-brand); }
+.review-form textarea, .review-form input, .review-form select { color: var(--color-ink); }
+.review-form label, .import-picker label, .meet-controls label, .meet-record { color: var(--color-muted); }
+.upload { border-color: var(--color-line-strong); }
+
+.content { padding: 24px 24px 40px; gap: 16px; }
+h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.25; }
+h2 { font-size: 15px; font-weight: 600; }
+.eyebrow { display: none; }
+.kpis, .main-grid, .meeting-layout, .meeting-right { gap: 16px; }
+.kpi, .card { background: var(--color-card); border-radius: 20px; padding: 20px; box-shadow: var(--card-shadow); }
+.kpi > strong { font-size: 30px; font-weight: var(--figure-weight); letter-spacing: -0.03em; }
+.kpi small { font-size: 13px; }
+/* Same tile as the other pages: label left, round icon right. */
+.kpi > div { flex-direction: row-reverse; justify-content: space-between; }
+.kpi-icon { width: 32px; height: 32px; font-size: 14px; }
+.kpi .kpi-icon { background: var(--color-sunken); color: var(--color-ink); }
+
+.lavender, .google-event { background: var(--color-brand-soft); color: var(--color-brand-text); }
+.mint { background: var(--color-good-soft); color: var(--color-good-text); }
+.coral, .calendar .event.coral { background: var(--color-bad-soft); color: var(--color-bad-text); }
+.peach { background: var(--color-warn-soft); color: var(--color-warn-text); }
+.event { border-radius: 10px; font-weight: 500; font-size: 11px; padding: 6px 8px; }
+.event:hover, .calendar .google-event:hover { filter: brightness(.96); }
+.lavender.event:hover { background: var(--color-brand-soft); } .mint.event:hover { background: var(--color-good-soft); } .peach.event:hover { background: var(--color-warn-soft); }
+.priority { border-radius: 14px; }
+.priority button { background: var(--color-card); }
+.badge { font-weight: 500; }
+
+.slot, .month-cell, .transcript, .history, .notice, .recording-panel { background: var(--color-sunken); }
+.slot, .month-cell, .history, .notice { border-radius: 12px; }
+.current, .month-cell.current { background: var(--color-brand-soft); }
+.calendar-grid > b, .day { color: var(--color-muted); }
+.day b, .history-item { color: var(--color-ink); }
+.recording-panel { border-color: var(--color-line); border-radius: 14px; }
+/* Tailwind also has a .table class, which made these cards wider than a phone. */
+section.table, div.table { display: block; }
+.table th { background: transparent; color: var(--color-muted); border-bottom: 1px solid var(--color-line); }
+.table th:first-child, .table th:last-child { border-radius: 0; }
+.table table { font-size: 13px; }
+.table td, .history-item, .integration, .meeting { border-color: var(--color-line); }
+.table a { color: var(--color-brand-text); }
+.history-item { background: transparent; border-radius: 0; }
+.history-item.selected, .segmented .selected { background: var(--color-brand-soft); color: var(--color-brand-text); border-radius: 12px; }
+.segmented .selected { border-radius: 999px; }
+.project-dot { flex: none; }
+.project-card { background: var(--color-sunken); border: 0; border-radius: 16px; box-shadow: none; }
+.project-card progress { accent-color: var(--color-brand); }
+.transcript mark { background: var(--color-brand-soft); color: var(--color-ink); }
+.transcript time { color: var(--color-muted); }
+.decision { background: var(--color-good-soft); border-color: var(--color-good); border-radius: 0 10px 10px 0; }
+.error { background: var(--color-bad-soft); color: var(--color-bad-text); }
+.recording-status, .recording-status span { color: var(--color-bad-text); }
+.empty { color: var(--color-muted); }
+.modal-backdrop { background: #000000a6; }
+.modal, .modal .dialog-actions { background: var(--color-card); }
+.modal { border-radius: 24px; }
+
+.progress-form { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--color-line); }
+.progress-form h2, .progress-form .error, .progress-form .notice, .progress-form .primary { grid-column: 1 / -1; }
+.progress-form .primary { justify-self: start; }
+:disabled { opacity: .6; }
+
+@media (max-width: 700px) { .content { padding: 16px 16px 32px; } }

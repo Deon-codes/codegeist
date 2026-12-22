@@ -23,8 +23,8 @@ export function Recommendations({ onTry }: { onTry(): void }) {
         {plan.steps.length ? (
           <ol className="grid gap-3">
             {plan.steps.map((s, i) => (
-              <li key={s.recommendationId} className="flex gap-3 rounded-xl bg-[#f8fafc] p-3.5">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">{i + 1}</span>
+              <li key={s.recommendationId} className="flex gap-3 rounded-xl bg-sunken p-3.5">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand-text">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{s.title}</p>
                   <p className="mt-0.5 mb-1.5 text-[13px] text-muted">{s.rationale}</p>

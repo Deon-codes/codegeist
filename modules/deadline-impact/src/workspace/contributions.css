@@ -1,0 +1,72 @@
+/* Puts Member 2's page on the shared theme (src/theme.css). Loaded after its own stylesheet, only inside this workspace. */
+.embedded-module-root {
+  --bg: transparent; --surface: var(--color-card); --surface-subtle: var(--color-sunken);
+  --border: var(--color-line); --border-strong: var(--color-line-strong);
+  --text: var(--color-ink); --text-muted: var(--color-muted);
+  --blue: var(--color-brand); --blue-dark: var(--color-brand-text); --blue-bg: var(--color-brand-soft);
+  --green: var(--color-good-text); --green-bg: var(--color-good-soft);
+  --amber: var(--color-warn-text); --amber-bg: var(--color-warn-soft);
+  --red: var(--color-bad-text); --red-bg: var(--color-bad-soft);
+  --purple: var(--color-muted); --purple-bg: var(--color-hover);
+  --shadow: var(--card-shadow); --radius: 20px; --radius-sm: 10px; --font: var(--font-sans);
+  color-scheme: inherit; scrollbar-color: inherit; background: transparent;
+}
+.app-shell { min-height: 0; }
+.page, .topbar__main, .filterbar { padding-inline: 24px; }
+.page { padding-top: 8px; padding-bottom: 40px; gap: 32px; }
+
+/* The workspace already shows the logo and the page. This header becomes the page title and filters. */
+.brand, .topbar__divider, .topbar__eyebrow, .demo-banner { display: none; }
+.topbar { position: static; background: transparent; border: 0; box-shadow: none; }
+.topbar__main { padding-block: 24px 16px; }
+.topbar__module h1 { font-size: 28px; font-weight: 600; line-height: 1.25; letter-spacing: -0.025em; }
+.filterbar { padding-bottom: 12px; }
+.field { font-weight: 500; font-size: 12px; }
+.field input, .field select, .source-select select { border: 1px solid var(--color-line); border-radius: 12px; padding: 7px 10px; background: var(--color-card); }
+.button { border-radius: 999px; border-color: var(--color-line); font-weight: 500; padding-inline: 14px; }
+.button--primary { color: var(--color-on-brand); border-color: var(--color-brand); }
+.button--quiet { border-color: transparent; }
+
+.context-strip { background: transparent; border: 0; padding: 0; }
+.eyebrow { display: none; }
+.section__head h2 { font-size: 20px; font-weight: 600; }
+.card h3, .brief-card__head h3, .employee-card__identity h3, .subheading { font-weight: 600; }
+.card, .metric-card, .outcome-card, .employee-card, .brief-card, .project-card, .pulse-banner, .state-panel { border: 0; padding: 20px; }
+.card--table { padding: 0; }
+.card--risks { background: var(--color-card); }
+.card--gaps { background: var(--color-card); }
+.metric-grid { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
+.metric-card { gap: 6px; }
+.metric-card__label { font-size: 13px; font-weight: 500; color: var(--color-ink); }
+.metric-card__value { font-size: 30px; font-weight: var(--figure-weight); letter-spacing: -0.03em; line-height: 1.25; }
+/* The project status badge already says it, so the coloured edges go. */
+.brief-card--pulse, .project-card { border-top: 0; }
+
+.badge, .pulse-badge, .completion-badge, .tag, .role-badge, .state-badge, .project-pill, .route-pill, .team-pill, .count-pill, .gap-code { border: 0; border-radius: 999px; font-weight: 500; }
+.tag, .gap-code { text-transform: none; letter-spacing: 0; font-size: 11px; }
+.state-badge--pending, .role-badge--pending, .completion-badge--unmapped, .route-pill, .team-pill, .count-pill, .brief-card__count, .gap-code { background: var(--color-hover); color: var(--color-ink); }
+.project-pill { background: var(--color-brand-soft); color: var(--color-brand-text); }
+.avatar { background: var(--color-inverse); color: var(--color-on-inverse); font-weight: 600; }
+.topbar__eyebrow, .pulse-banner__label, .data-table th, .employee-block h4, .brief-pulse-cols h4, .project-card__block h5, .stat-grid dt, .evidence-record__type { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; }
+.data-table th { background: transparent; }
+.issue-key, .key, .evidence-chip { font-family: var(--font-sans); font-weight: 500; }
+.stat-grid > div, .evidence-chip { border-color: transparent; }
+.stat-grid dd { font-weight: 600; }
+
+.progress-bar { background: var(--color-track); gap: 2px; }
+.progress-bar__seg--completed, .dot--completed { background: var(--color-brand); }
+.progress-bar__seg--progress, .dot--progress { background: var(--color-sky); }
+.progress-bar__seg--blocked, .dot--blocked { background: var(--color-bad); }
+.progress-bar__seg--pending, .dot--pending { background: var(--color-idle); }
+
+.outcome-card--unmapped { background: var(--color-card); }
+.interpretation, .callout { border: 0; border-radius: 14px; }
+.interpretation > .tag { align-self: flex-start; }
+.inferred-box, .brief-item--inferred { background: var(--color-sunken); border-color: var(--color-line); color: var(--color-ink); }
+.callout--danger, .employee-block--blocked { background: var(--color-bad-soft); border: 0; }
+.callout--info { color: var(--color-ink); }
+.employee-note { background: var(--color-warn-soft); color: var(--color-warn-text); border: 0; }
+.evidence-chip--link:hover { border-color: var(--color-brand); }
+.state-panel--error { background: var(--color-card); }
+.skeleton { background: var(--color-hover); animation: none; }
+@media (max-width: 560px) { .topbar__module h1 { font-size: 24px; } .two-col, .employee-grid, .brief-grid, .project-grid { grid-template-columns: minmax(0, 1fr); } }

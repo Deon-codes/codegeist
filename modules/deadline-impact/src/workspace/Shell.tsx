@@ -1,55 +1,115 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildMockDashboardData, type BaselineDashboardData } from '../../../project-drift/src/dashboard/mock-report';
-import { Icon, type IconName } from '../components/icons';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { SnapshotSource } from '../adapters/ports';
+import { Icon } from '../components/icons';
 import { DeadlinePage } from '../DeadlineIntelligence';
-import { useWorkspace } from '../services/workspace';
+import { useWorkspace, WorkspaceProvider } from '../services/workspace';
 import { actionAlerts } from './alerts';
+import { messageOf, useAuth, useMe } from './auth';
 import { Dashboard } from './Dashboard';
 import { DriftPage } from './DriftPage';
-import { DailyContributionsPage, PersonalExecutionPage } from './ModulePages';
-import { linkTo, usePlace, type PageId } from './navigation';
+import { LeadProvider, useLead } from './lead';
+import { NotificationsPage, ProjectIntelligencePage, ReportsPage, SettingsPage, TeamExecutionPage } from './LeadPages';
+import { DailyContributionsPage, EmployeePages } from './ModulePages';
+import { currentAddress, LEAD_PAGES, linkTo, linkToMine, MY_PAGES, usePlace, type Group, type Place } from './navigation';
+import { InvitationPage, LoginPage, Logo } from './SignIn';
+import { useTheme } from './theme';
 
-const LEAD = { name: 'Maya Chen', initials: 'MC' };
-const PAGES: { label: string; icon: IconName; page?: PageId }[] = [
-  { label: 'Dashboard', icon: 'dashboard', page: 'dashboard' },
-  { label: 'Project Intelligence', icon: 'folder' },
-  { label: 'Team Execution', icon: 'people' },
-  { label: 'Daily Contributions', icon: 'calendar', page: 'contributions' },
-  { label: 'Personal Execution', icon: 'check', page: 'personal' },
-  { label: 'Deadline Intelligence', icon: 'clock', page: 'deadline' },
-  { label: 'Drift Intelligence', icon: 'drift', page: 'drift' },
-];
+const pill = 'flex items-center gap-3 rounded-full px-3.5 py-2.5 text-[13px] font-medium whitespace-nowrap';
 
-function Sidebar({ current }: { current: PageId }) {
+/** Only drawn for people the server lists as leads. It changes the view, never what they may do. */
+function WorkspaceSwitch({ area }: { area: Place['area'] }) {
+  if (!useMe().workspaces.includes('lead')) return null;
   return (
-    <aside className="flex shrink-0 flex-col bg-[#0f172a] text-[#cbd5e1] md:w-60">
-      <p className="flex items-center gap-2.5 px-4 py-4 text-[17px] font-semibold text-white max-md:hidden">
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l18 10M21 7L3 17" /></svg>
-        ChronoSync
-      </p>
-      <div className="mx-2.5 mb-3 flex items-center gap-2.5 rounded-lg border border-[#334155] bg-[#1e293b] px-3 py-2 max-md:hidden">
-        <Icon name="folder" className="size-5" />
-        <p className="text-[13px] leading-tight font-medium text-white">Demo workspace<span className="block font-normal text-[#94a3b8]">Project lead view</span></p>
-      </div>
-      <nav aria-label="Project Lead Workspace" className="flex gap-1 px-2.5 max-md:overflow-x-auto max-md:py-2 md:flex-col">
-        {PAGES.map(({ label, icon, page }) => page ? (
-          <a
-            key={label} href={linkTo(page)} aria-current={page === current ? 'page' : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium whitespace-nowrap ${page === current ? 'bg-[#263449] text-white' : 'hover:bg-[#1e293b]'}`}
-          >
-            <Icon name={icon} />{label}
-          </a>
-        ) : (
-          <span key={label} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] whitespace-nowrap text-[#8391a7] max-md:hidden">
-            <Icon name={icon} />{label}<span className="ml-auto rounded-full bg-[#1e293b] px-1.5 text-[11px]">Soon</span>
-          </span>
+    <nav aria-label="Workspace" className="grid grid-cols-2 rounded-full bg-sunken p-1 text-center text-[13px] font-medium md:mx-3 md:mt-5">
+      {[{ id: 'lead', label: 'Leadership', href: linkTo('dashboard') }, { id: 'me', label: 'My work', href: linkToMine('') }].map((w) => (
+        <a key={w.id} href={w.href} aria-current={w.id === area ? 'true' : undefined} className={`rounded-full px-3 py-1.5 whitespace-nowrap ${w.id === area ? 'bg-card shadow-(--card-shadow)' : 'text-muted hover:text-ink'}`}>{w.label}</a>
+      ))}
+    </nav>
+  );
+}
+
+function Sidebar<Id extends string>({ area, groups, current, link }: { area: Place['area']; groups: Group<Id>[]; current: Id | null; link(id: Id): string }) {
+  const { user, demo } = useMe();
+  return (
+    <aside className="flex shrink-0 flex-col bg-frame md:w-60 md:overflow-y-auto">
+      <p className="flex items-center gap-2.5 px-6 pt-6 text-[15px] font-semibold max-md:hidden"><Logo />ChronoSync</p>
+      <p className="px-6 pt-6 text-[13px] text-muted max-md:hidden">Welcome back,<span className="block text-xl leading-tight font-semibold tracking-tight text-ink">{user.name}</span></p>
+      <div className="max-md:hidden"><WorkspaceSwitch area={area} /></div>
+      <nav aria-label="Pages" className="flex gap-1 px-3 max-md:overflow-x-auto max-md:py-2 md:mt-1 md:flex-col">
+        {groups.map((group) => (
+          <div key={group.label} role="group" aria-label={group.label} className="flex gap-1 md:flex-col">
+            <p aria-hidden="true" className="px-3 pt-4 pb-1 text-[11px] font-medium tracking-wider text-muted uppercase max-md:hidden">{group.label}</p>
+            {group.items.map(({ id, label, icon }) => (
+              <a key={id} href={link(id)} aria-current={id === current ? 'page' : undefined} className={`${pill} ${id === current ? 'bg-inverse text-on-inverse' : 'hover:bg-hover'}`}><Icon name={icon} />{label}</a>
+            ))}
+          </div>
         ))}
       </nav>
-      <div className="mt-auto flex items-center gap-2.5 border-t border-[#263449] px-4 py-3.5 max-md:hidden">
-        <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-[#475569] text-xs font-semibold text-white">{LEAD.initials}</span>
-        <p className="text-[13px] leading-tight font-medium text-white">{LEAD.name}<span className="block font-normal text-[#94a3b8]">Demo user</span></p>
-      </div>
+      {demo && <p className="mt-auto px-6 py-5 text-xs text-muted max-md:hidden">Demo workspace, sample data</p>}
     </aside>
+  );
+}
+
+function ThemeSwitch() {
+  const [theme, setTheme] = useTheme();
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return (
+    <button type="button" aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`} onClick={() => setTheme(next)} className="grid size-9 shrink-0 place-items-center rounded-full bg-card shadow-(--card-shadow) hover:bg-hover">
+      <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+    </button>
+  );
+}
+
+function Account() {
+  const { signOut } = useAuth();
+  const { user } = useMe();
+  const [error, setError] = useState<string | null>(null);
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menu.current?.contains(e.target as Node)) menu.current?.removeAttribute('open');
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', close);
+    return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', close); };
+  }, []);
+  return (
+    <details ref={menu} className="relative shrink-0">
+      <summary aria-label={`Account: ${user.name}`} className="grid size-9 cursor-pointer list-none place-items-center rounded-full bg-inverse text-xs font-semibold text-on-inverse [&::-webkit-details-marker]:hidden">{user.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</summary>
+      <div className="card absolute top-full right-0 z-30 mt-2 w-64 p-4 text-[13px] shadow-lg ring-1 ring-line">
+        <p className="font-medium">{user.name}</p>
+        <p className="truncate text-muted">{user.email}</p>
+        <p className="mt-1 text-muted">{user.role === 'PROJECT_LEAD' ? 'Project lead' : 'Employee'}</p>
+        <button className="btn mt-3 w-full justify-center" onClick={() => signOut().catch((reason) => setError(messageOf(reason)))}>Sign out</button>
+        {error && <p role="alert" className="mt-2 text-bad-text">{error}</p>}
+      </div>
+    </details>
+  );
+}
+
+function Frame({ sidebar, area, title, tools, place, children }: { sidebar: ReactNode; area: Place['area']; title: string; tools?: ReactNode; place: Place; children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const target = place.section && document.getElementById(place.section);
+    if (target) target.scrollIntoView();
+    else scroller.current?.scrollTo(0, 0);
+  }, [place]);
+  return (
+    <div className="h-dvh bg-backdrop lg:p-3">
+      <div className="flex h-full flex-col overflow-hidden bg-frame md:flex-row lg:rounded-[28px]">
+        {sidebar}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas md:my-2 md:mr-2 md:rounded-[22px]">
+          <div className="flex shrink-0 flex-wrap items-center gap-3 px-6 py-3.5">
+            <p className="mr-auto text-[13px] whitespace-nowrap text-muted max-lg:hidden">{area === 'me' ? 'My work' : 'Leadership'} <span aria-hidden="true" className="mx-1.5">›</span> <span className="font-semibold text-ink">{title}</span></p>
+            <div className="mr-auto md:hidden"><WorkspaceSwitch area={area} /></div>
+            {tools}
+            <ThemeSwitch />
+            <Account />
+          </div>
+          <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">{children}</div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -75,15 +135,15 @@ function Search() {
     setQuery('');
   };
   return (
-    <form role="search" className="relative w-full max-w-sm" onSubmit={(e) => { e.preventDefault(); if (results[0]) open(results[0]); }} onKeyDown={(e) => e.key === 'Escape' && setQuery('')}>
+    <form role="search" className="relative min-w-40 flex-1 max-w-sm max-md:order-last max-md:basis-full max-md:max-w-none" onSubmit={(e) => { e.preventDefault(); if (results[0]) open(results[0]); }} onKeyDown={(e) => e.key === 'Escape' && setQuery('')}>
       <Icon name="search" className="pointer-events-none absolute top-2 left-2.5 size-[18px] text-muted" />
-      <input ref={input} aria-label="Search projects and tasks" placeholder="Search projects and tasks" value={query} onChange={(e) => setQuery(e.target.value)} className="field w-full py-2 pr-10 pl-9" />
+      <input ref={input} aria-label="Search projects and tasks" placeholder="Search projects and tasks" value={query} onChange={(e) => setQuery(e.target.value)} className="field w-full rounded-full border-transparent py-2 pr-10 pl-9" />
       <kbd className="pointer-events-none absolute top-2 right-3 font-sans text-xs text-muted">⌘K</kbd>
       {wanted && (
-        <ul className="card absolute inset-x-0 top-full z-30 mt-1 overflow-hidden py-1 shadow-lg">
+        <ul className="card absolute inset-x-0 top-full z-30 mt-1 overflow-hidden py-1 shadow-lg ring-1 ring-line">
           {results.map((r) => (
             <li key={`${r.projectId}:${r.id}`}>
-              <button type="button" onClick={() => open(r)} className="w-full px-3 py-2 text-left text-[13px] hover:bg-brand-soft focus-visible:bg-brand-soft">{r.title}<span className="block text-muted">{r.note}</span></button>
+              <button type="button" onClick={() => open(r)} className="w-full px-3 py-2 text-left text-[13px] hover:bg-hover focus-visible:bg-hover">{r.title}<span className="block text-muted">{r.note}</span></button>
             </li>
           ))}
           {!results.length && <li className="px-3 py-2 text-[13px] text-muted">Nothing found</li>}
@@ -93,40 +153,93 @@ function Search() {
   );
 }
 
-export function Shell() {
-  const place = usePlace();
-  const { entries } = useWorkspace();
-  const [drift, setDrift] = useState<BaselineDashboardData | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => { void buildMockDashboardData().then((versions) => setDrift(versions[0] ?? null)); }, []);
-  useEffect(() => {
-    const target = place.section && document.getElementById(place.section);
-    if (target) target.scrollIntoView();
-    else scroller.current?.scrollTo(0, 0);
-  }, [place]);
-  const alerts = useMemo(() => actionAlerts(entries, drift), [entries, drift]);
-  const title = PAGES.find((p) => p.page === place.page)!.label;
+const titleOf = <Id extends string>(groups: Group<Id>[], id: Id) => groups.flatMap((g) => g.items).find((i) => i.id === id)!.label;
 
+function LeadPages({ place }: { place: Place }) {
+  const { entries } = useWorkspace();
+  const { projects, driftReports } = useLead();
+  const { user } = useMe();
+  const alerts = useMemo(() => actionAlerts(entries, Object.values(driftReports).flatMap((all) => all.slice(0, 1)), projects), [entries, driftReports, projects]);
+  const { page } = place;
   return (
-    <div className="flex h-dvh flex-col md:flex-row">
-      <Sidebar current={place.page} />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex h-14 shrink-0 items-center gap-4 border-b border-line bg-white px-6">
-          <p className="mr-auto text-[13px] whitespace-nowrap text-muted max-lg:hidden">Workspace <span aria-hidden="true" className="mx-1.5">›</span> <span className="font-semibold text-ink">{title}</span></p>
-          <Search />
-          <a href={linkTo('dashboard', 'action-alerts')} aria-label={`${alerts.length} action alerts`} className="relative rounded-lg p-1.5 hover:bg-canvas">
-            <Icon name="bell" className="size-5" />
-            {alerts.length > 0 && <span className="absolute -top-0.5 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#dc2626] px-1 text-[10px] font-semibold text-white">{alerts.length}</span>}
-          </a>
-        </div>
-        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-          {place.page === 'dashboard' && <Dashboard lead={LEAD.name} drift={drift} alerts={alerts} />}
-          {place.page === 'contributions' && <DailyContributionsPage />}
-          {place.page === 'personal' && <PersonalExecutionPage />}
-          {place.page === 'deadline' && <DeadlinePage target={place} />}
-          {place.page === 'drift' && <DriftPage />}
-        </div>
-      </div>
-    </div>
+    <Frame
+      area="lead" place={place} title={titleOf(LEAD_PAGES, page)}
+      sidebar={<Sidebar area="lead" groups={LEAD_PAGES} current={page} link={linkTo} />}
+      tools={<>
+        <Search />
+        <a href={linkTo('notifications')} aria-label={`${alerts.length} open alerts`} className="relative grid size-9 shrink-0 place-items-center rounded-full bg-card shadow-(--card-shadow) hover:bg-hover">
+          <Icon name="bell" />
+          {alerts.length > 0 && <span className="absolute -top-0.5 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] font-semibold text-on-brand">{alerts.length}</span>}
+        </a>
+      </>}
+    >
+      {page === 'dashboard' && <Dashboard lead={user.name} alerts={alerts} />}
+      {page === 'projects' && <ProjectIntelligencePage />}
+      {page === 'team' && <TeamExecutionPage />}
+      {page === 'contributions' && <DailyContributionsPage />}
+      {page === 'deadline' && <DeadlinePage target={place} />}
+      {page === 'drift' && <DriftPage />}
+      {page === 'reports' && <ReportsPage />}
+      {page === 'notifications' && <NotificationsPage alerts={alerts} />}
+      {page === 'settings' && <SettingsPage />}
+    </Frame>
   );
+}
+function LeadWorkspace({ place }: { place: Place }) {
+  const { projects } = useLead();
+  const source = useMemo((): SnapshotSource => ({
+    isDemo: projects.some((p) => p.isDemo), loadAll: async () => projects,
+    load: async (id) => { const found = projects.find((p) => p.projectId === id); if (!found) throw new Error('Project not found.'); return found; },
+  }), [projects]);
+  if (!projects.length) {
+    return (
+      <Frame area="lead" place={place} title="No projects" sidebar={<Sidebar area="lead" groups={[]} current={null} link={linkTo} />}>
+        <div className="p-10 text-center"><h1 className="text-xl font-semibold">You do not lead a project yet</h1><p className="mt-1 text-muted">Ask your workspace administrator to add you to one.</p></div>
+      </Frame>
+    );
+  }
+  return <WorkspaceProvider source={source}><LeadPages place={place} /></WorkspaceProvider>;
+}
+
+/** Shown for a wrong address or one this role may not open. The server refuses the data in any case. */
+function NoAccess({ place }: { place: Place }) {
+  const { workspaces } = useMe();
+  const known = place.area === 'lead';
+  return (
+    <Frame area="me" place={place} title={known ? 'No access' : 'Page not found'} sidebar={<Sidebar area="me" groups={MY_PAGES} current={null} link={linkToMine} />}>
+      <div className="grid justify-items-center gap-2 px-6 py-24 text-center">
+        <h1 className="text-xl font-semibold">{known ? 'This page is for project leads' : 'This page does not exist'}</h1>
+        <p className="text-muted">{known ? 'Your account can open your own work, tasks and projects.' : 'Check the address, or go back to your workspace.'}</p>
+        <a className="btn btn-primary mt-3" href={workspaces.includes('lead') ? linkTo('dashboard') : linkToMine('')}>Go to my workspace</a>
+      </div>
+    </Frame>
+  );
+}
+
+export function Shell() {
+  const { state, refresh } = useAuth();
+  const place = usePlace();
+  const lead = state.status === 'in' && state.me.workspaces.includes('lead');
+  const moved = state.status === 'in' ? currentAddress(location.hash, lead) : null;
+  useEffect(() => { if (moved) location.replace(moved); }, [moved]);
+
+  if (state.status === 'out') {
+    return place.area === 'invite' && place.section ? <InvitationPage token={place.section} /> : <LoginPage ended={state.ended} />;
+  }
+  if (state.status === 'error') {
+    return <main className="grid min-h-dvh place-content-center justify-items-center gap-3 p-6 text-center"><h1 className="text-xl font-semibold">ChronoSync could not be opened</h1><p role="alert" className="text-muted">{state.message}</p><button className="btn" onClick={() => void refresh()}>Try again</button></main>;
+  }
+  if (state.status === 'loading' || moved) return <main className="grid min-h-dvh place-content-center text-muted"><p role="status">Opening ChronoSync…</p></main>;
+
+  const { user } = state.me;
+  if (place.area === 'me') {
+    return (
+      <Frame area="me" place={place} title={titleOf(MY_PAGES, place.myPage)} sidebar={<Sidebar area="me" groups={MY_PAGES} current={place.myPage} link={linkToMine} />}>
+        {/* The key keeps one person's data from ever showing for another. */}
+        <EmployeePages key={user.id} userId={user.id} />
+      </Frame>
+    );
+  }
+  if (place.area === 'lead' && lead) return <LeadProvider key={user.id}><LeadWorkspace place={place} /></LeadProvider>;
+  return <NoAccess place={place} />;
 }
