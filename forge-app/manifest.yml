@@ -36,7 +36,7 @@ resources:
 app:
   runtime:
     name: nodejs22.x
-  id: ari:cloud:ecosystem::app/REPLACE-WITH-ID-FROM-forge-register
+  id: ari:cloud:ecosystem::app/aa71504e-ce46-45b2-89e5-a23ec6ef42de
 permissions:
   content:
     styles:
