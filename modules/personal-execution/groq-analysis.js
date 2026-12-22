@@ -37,7 +37,7 @@ function transcriptEvidence(transcript,quote){
   if(transcript.includes(quote))return quote;
   // Recover original spelling and punctuation when the model only normalized
   // whitespace or typographic quote marks. Never use a fuzzy semantic match.
-  const piece=quote.trim().split(/\s+/).map(word=>word.replace(/[.*+?^$(){}|\[\]\\]/g,'\\$&').replace(/['‘’]/g,"['‘’]").replace(/["“”]/g,'["“”]')).join('\\s+');
+  const piece=quote.trim().split(/\s+/).map(word=>word.replace(/[.*+?^$(){}|\[\]\\]/g,'\\$&').replace(/['â€˜â€™]/g,"['â€˜â€™]").replace(/["â€œâ€]/g,'["â€œâ€]')).join('\\s+');
   const match=transcript.match(new RegExp(piece,'u'));
   return match?.[0]||null;
 }
@@ -59,7 +59,7 @@ function convertResult(parsed,meeting,context){
     // because its speaker is identified. Require individual assignment evidence.
     const substantive=ordered.filter(item=>item.kind!=='acceptance');
     if(substantive.every(item=>/^(?:[^:\n]+:\s*)?we\s+(?:need to|should|must|have to|could|might)\b/i.test(item.text.trim()))&&
-      !ordered.some(item=>item.kind==='acceptance'&&/\bI(?:['’]ll| will| can| accept| agree to| take responsibility)\b/i.test(item.text)))continue;
+      !ordered.some(item=>item.kind==='acceptance'&&/\bI(?:['â€™]ll| will| can| accept| agree to| take responsibility)\b/i.test(item.text)))continue;
     const identity=resolveParticipantIdentity(row.ownerName,meeting,context);
     const prior=(context.priorCommitments||[]).find(task=>task.commitmentId===row.existingCommitmentId&&task.projectId===meeting.projectId);
     const ownerMentioned=!!row.ownerName&&normalize(evidence).includes(normalize(row.ownerName));
