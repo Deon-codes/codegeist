@@ -1,9 +1,11 @@
 import Resolver from '@forge/resolver';
 import { canAccess, canAssignRoles, isRole, visibleModules } from '../shared/access';
 import { isJiraAdmin } from '../shared/jira';
+import { createJiraRequester } from '../forge/jira-requester';
+import { createDeadlineProvider } from '../forge/providers';
 import { MODULE_IDS, type ModuleId, type Role } from '../shared/models';
 import { getSnapshot } from '../shared/registry';
-import { getLastSync, getRole, setRole } from '../shared/storage';
+import { getLastSync, getProjectConfig, getRole, setRole } from '../shared/storage';
 
 const resolver = new Resolver();
 
@@ -25,11 +27,20 @@ resolver.define('getModuleSnapshot', async ({ payload, context }) => {
   const role = await roleOf(accountId);
   if (!canAccess(role, id)) throw new Error('Forbidden');
   // Employees only ever see their own commitments.
-  const data = await getSnapshot(id, { accountId, projectKey: payload?.projectKey });
+  const projectKey = payload?.projectKey as string | undefined;
+  if (id === 'deadline-impact' && payload?.live === true) {
+    // Live Jira data. Only when explicitly requested; the default stays demo data.
+    const siteUrl = String(context.siteUrl ?? '');
+    const provide = createDeadlineProvider({
+      jira: createJiraRequester('user'), siteUrl, getConfig: getProjectConfig,
+      today: () => new Date().toISOString().slice(0, 10),
+    });
+    return provide(projectKey);
+  }
+  const data = await getSnapshot(id, { accountId, projectKey });
   if (id === 'personal-execution' && role === 'employee') {
-    return (data as { assigneeAccountId: string | null }[]).filter(
-      (c) => c.assigneeAccountId === accountId || c.assigneeAccountId === 'demo-employee',
-    );
+    // Employees only see commitments assigned to them (demo data uses its own demo ids).
+    return (data as { assigneeId: string | null }[]).filter((c) => c.assigneeId === accountId);
   }
   return data;
 });

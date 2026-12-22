@@ -21,18 +21,17 @@ describe('access', () => {
   });
 });
 
-describe('registry (mock providers)', () => {
-  it('returns data for every module and filters by project', async () => {
-    for (const m of MODULE_IDS) {
-      expect((await getSnapshot(m, { accountId: 'a' })).length).toBeGreaterThan(0);
-      expect(await getSnapshot(m, { accountId: 'a', projectKey: 'NOPE' })).toEqual([]);
-    }
+describe('default providers use the modules\' own fixtures', () => {
+  it('every module returns data', async () => {
+    for (const m of MODULE_IDS) expect((await getSnapshot(m, { accountId: 'a' })).length).toBeGreaterThan(0);
   });
-  it('every derived insight carries sources', async () => {
-    for (const m of MODULE_IDS) {
-      for (const row of (await getSnapshot(m, { accountId: 'a' })) as { sources: unknown[] }[]) {
-        expect(row.sources.length).toBeGreaterThan(0);
-      }
-    }
+  it('filters by project and returns nothing for an unknown project', async () => {
+    for (const m of MODULE_IDS) expect(await getSnapshot(m, { accountId: 'a', projectKey: 'NOPE' })).toEqual([]);
+  });
+  it('drift findings and forecasts carry evidence', async () => {
+    const drift = await getSnapshot('project-drift', { accountId: 'a' });
+    expect(drift.every((f) => f.rationale.length > 0 && Array.isArray(f.sources))).toBe(true);
+    const fc = await getSnapshot('deadline-impact', { accountId: 'a' });
+    expect(fc.every((f) => f.approvedDeadline && f.generatedAt)).toBe(true);
   });
 });

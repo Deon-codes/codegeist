@@ -6,7 +6,11 @@ Shared runtime for the four modules: one Forge app, shared data models, storage,
 | Path | Purpose |
 |---|---|
 | `manifest.yml` | Jira global page, daily trigger, scopes. App id is a placeholder until `forge register`. |
-| `src/shared/models.ts` | Data models shared by all modules (every insight carries `sources`). |
+| `src/shared/models.ts` | Shared types. **Re-exported from the modules that own them** (type-only), so a module change breaks the build here instead of drifting silently. Adds only roles, module ids and `ProjectConfig`. |
+| `src/shared/mock.ts` | Demo data built from each module's own fixtures. |
+| `src/forge/ports.ts` | Jira-backed `ProjectDataPort` (Member 3's contract). Uses Member 3's Jira mappers. |
+| `src/forge/providers.ts` | Real deadline provider: Jira -> Member 3's engine -> `DeliveryForecast`. |
+| `src/forge/jira-requester.ts` | Paged Jira search and project list via `@forge/api`. |
 | `src/shared/registry.ts` | **Integration point.** Each member swaps their mock provider for a real one. |
 | `src/shared/storage.ts` | Forge KVS key scheme. |
 | `src/shared/jira.ts` | Shared Jira search and admin check. |
@@ -26,5 +30,7 @@ npm test
 - `forge register`, `forge deploy`, `forge install` (needs `forge login`; use Node 22 or 24; shared site needs team approval).
 - Teamwork Graph and Rovo: not wired. Rovo is blocked by the $0 policy until the team approves.
 - Bitbucket evidence needs a second Forge app (a Forge app cannot hold Jira and Bitbucket scopes together).
-- Real providers for modules 1-4 (all return mock data now).
+- Real providers: only Member 3's (Jira -> forecast) exists, opt-in with `live: true` in the resolver. Modules 1, 2 and 4 still return fixture data. Commitment and contribution ports default to empty until Members 1 and 2 supply adapters.
+- Member 3's open questions are answered by `ProjectConfig` in KVS (client, milestones, approved deadlines, start-date field, deferred statuses), but nothing edits it yet: there is no config UI.
+- The Forge bundler building the relative imports into `../modules/*` has not been tested (needs a registered app and `forge deploy`).
 - Scopes in the manifest and the Jira/KVS calls are written from docs and typechecked, but not yet run against a real site.

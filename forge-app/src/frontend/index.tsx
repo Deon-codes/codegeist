@@ -18,7 +18,7 @@ function ModuleTab({ id }: { id: ModuleId }) {
     <Stack space="space.100">
       <Lozenge appearance="moved">Sample data</Lozenge>
       {rows.map((r, i) => (
-        <Text key={i}>{r.summary ?? r.narrative ?? r.rootCause ?? r.description}</Text>
+        <Text key={i}>{r.title ?? r.completedWork?.join('; ') ?? r.rootCauses?.join('; ') ?? r.criterionText}</Text>
       ))}
     </Stack>
   );

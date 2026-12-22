@@ -37,3 +37,15 @@ export async function getLastSync(): Promise<string | undefined> {
 export async function setLastSync(iso: string): Promise<void> {
   await kvs.set(keys.lastSync, iso);
 }
+
+import type { ProjectConfig } from './models';
+
+export const projectConfigKey = (projectKey: string) => `config:${projectKey}`;
+
+export async function getProjectConfig(projectKey: string): Promise<ProjectConfig | undefined> {
+  return kvs.get<ProjectConfig>(projectConfigKey(projectKey));
+}
+
+export async function putProjectConfig(config: ProjectConfig): Promise<void> {
+  await kvs.set(projectConfigKey(config.projectKey), config);
+}

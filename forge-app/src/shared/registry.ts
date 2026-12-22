@@ -1,9 +1,9 @@
 import type { ModuleId, ModuleSnapshotMap } from './models';
-import { MOCK } from './mock';
+import { mockCommitments, mockContributions, mockDriftFindings, mockForecasts } from './mock';
 
 /**
  * Module integration point. Each member replaces their provider with a real one
- * (same return type) and registers it here. No other file needs to change.
+ * (same return type). The shell never needs to change.
  */
 export interface ModuleContext {
   accountId: string;
@@ -11,21 +11,18 @@ export interface ModuleContext {
 }
 
 export type ModuleProvider<M extends ModuleId> = (ctx: ModuleContext) => Promise<ModuleSnapshotMap[M]>;
+export type Providers = { [M in ModuleId]: ModuleProvider<M> };
 
-type Providers = { [M in ModuleId]: ModuleProvider<M> };
+const byProject = <T extends { projectId: string | null }>(rows: T[], key?: string) =>
+  key ? rows.filter((r) => r.projectId === key) : rows;
 
-const mockProvider = <M extends ModuleId>(id: M): ModuleProvider<M> => async (ctx) => {
-  const rows = MOCK[id] as { projectKey: string }[];
-  return (ctx.projectKey ? rows.filter((r) => r.projectKey === ctx.projectKey) : rows) as ModuleSnapshotMap[M];
+export const defaultProviders: Providers = {
+  'personal-execution': async (ctx) => byProject(mockCommitments(), ctx.projectKey), // Member 1
+  'daily-contribution': async (ctx) => byProject(mockContributions(), ctx.projectKey), // Member 2
+  'deadline-impact': async (ctx) => byProject(mockForecasts(), ctx.projectKey), // Member 3 (real one: forge/providers.ts)
+  'project-drift': async (ctx) => byProject(await mockDriftFindings(), ctx.projectKey), // Member 4
 };
 
-export const providers: Providers = {
-  'personal-execution': mockProvider('personal-execution'), // Member 1
-  'daily-contribution': mockProvider('daily-contribution'), // Member 2
-  'deadline-impact': mockProvider('deadline-impact'),       // Member 3
-  'project-drift': mockProvider('project-drift'),           // Member 4
-};
-
-export function getSnapshot<M extends ModuleId>(id: M, ctx: ModuleContext): Promise<ModuleSnapshotMap[M]> {
+export function getSnapshot<M extends ModuleId>(id: M, ctx: ModuleContext, providers: Providers = defaultProviders) {
   return providers[id](ctx);
 }
