@@ -5,6 +5,7 @@
   "type": "module",
   "description": "ChronoSync module: Daily Contribution Intelligence dashboard (Member 2).",
   "scripts": {
+    "workspace": "node scripts/workspace.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
