@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {fail} from './auth.js';
+import {fail} from './errors.js';
 
 /**
  * Rules for the one shared record of projects. Meeting commitments and project

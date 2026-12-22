@@ -2,5 +2,5 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "noUnusedLocals": false, "noUnusedParameters": false, "noUncheckedIndexedAccess": false },
   "include": ["src/workspace"],
-  "exclude": []
+  "exclude": ["src/workspace/forge-entry.tsx"]
 }

@@ -1,7 +1,7 @@
 import { driftDetector } from '../../../modules/project-drift/src/index';
 import { approvedCriteriaFromDrafts, createApprovalRecords } from '../../../modules/project-drift/src/extraction/approval-gate';
 import type {
-  ApprovalRecord, BaselineVersion, ChangeRequest, DocumentationRef, DriftReport, RequirementDraft,
+  ApprovalRecord, BaselineVersion, ChangeRequest, DocumentationRef, DriftReport, EvidenceItem, Requirement, RequirementDraft,
 } from '../../../modules/project-drift/src/index';
 import { confluenceEvidence, jiraEvidence, meetingEvidence } from './evidence';
 import type { Http } from './http';
@@ -16,9 +16,13 @@ interface DriftState {
   baselines: BaselineVersion[];
   changeRequests: ChangeRequest[];
   requirementTitles: Record<string, string>;
+  /** Approved requirement records, in the shape the workspace's drift page reads. */
+  requirements: Requirement[];
+  /** Evidence ChronoSync recorded itself (status reports). Live Jira and Confluence evidence is fetched fresh. */
+  evidence: EvidenceItem[];
 }
 const key = (p: string) => `drift:${p}`;
-const empty = (): DriftState => ({ drafts: [], approvals: [], baselines: [], changeRequests: [], requirementTitles: {} });
+const empty = (): DriftState => ({ drafts: [], approvals: [], baselines: [], changeRequests: [], requirementTitles: {}, requirements: [], evidence: [] });
 
 /**
  * Member 4's engine, fed by live evidence. A person must approve requirements before they
@@ -29,9 +33,22 @@ export function createDriftService(deps: {
   personal: Pick<ReturnType<typeof createPersonalService>, 'meetings'>;
   getConfig: (projectKey: string) => Promise<ProjectConfig | undefined>;
 }) {
-  const load = async (p: string) => (await deps.store.get<DriftState>(key(p))) ?? empty();
+  const load = async (p: string): Promise<DriftState> => ({ ...empty(), ...((await deps.store.get<DriftState>(key(p))) ?? {}) });
 
   return {
+    /** The stored record, for the workspace API. */
+    load,
+    save: (projectKey: string, next: DriftState) => deps.store.set(key(projectKey), next),
+    /** Live evidence from Jira, Confluence and captured meetings, for the drift page. */
+    async liveEvidence(projectKey: string): Promise<EvidenceItem[]> {
+      const at = deps.now();
+      const config = await deps.getConfig(projectKey);
+      const out = await jiraEvidence(deps.search, deps.siteUrl, projectKey, at);
+      const meetings = await deps.personal.meetings(projectKey);
+      if (meetings.length) out.push(...meetingEvidence(meetings, deps.siteUrl, projectKey, at));
+      if (config?.confluenceSpaceKey) out.push(...(await confluenceEvidence(deps.http, deps.siteUrl, projectKey, config.confluenceSpaceKey, at)));
+      return out;
+    },
     async state(projectKey: string) {
       const s = await load(projectKey);
       const latest = s.baselines[s.baselines.length - 1] ?? null;
@@ -83,6 +100,7 @@ export function createDriftService(deps: {
       });
       await deps.store.set(key(input.projectKey), {
         ...s, drafts: [], approvals: all, baselines: [...s.baselines, baseline],
+        requirements: [...s.requirements, ...s.drafts.map((d) => d.requirement)],
         requirementTitles: { ...s.requirementTitles, ...Object.fromEntries(s.drafts.map((d) => [d.requirement.id, d.requirement.title])) },
       });
       return this.state(input.projectKey);

@@ -1,12 +1,22 @@
 import Resolver from '@forge/resolver';
 import { canAssignRoles, isRole, visibleModules } from '../shared/access';
 import { createServices } from '../forge/services';
+import { handleApi } from '../api/router';
 import { seedDemoProject } from '../forge/seed';
 import { isJiraAdmin } from '../shared/jira';
 import type { Role } from '../shared/models';
 import { getLastSync, getRole, setRole } from '../shared/storage';
 
 const resolver = new Resolver();
+
+/** One entry point for the Custom UI: the workspace's /api calls arrive here. */
+resolver.define('api', async ({ payload, context }) => {
+  const accountId = who(context);
+  const s = svc(context);
+  const role = await roleOf(accountId);
+  const name = (await s.http.jira('GET', `/rest/api/3/user?accountId=${encodeURIComponent(accountId)}`)).body?.displayName ?? accountId;
+  return handleApi(s, { accountId, name, role, siteUrl: String(context.siteUrl ?? '') }, { method: String(payload?.method ?? 'GET'), path: String(payload?.path ?? ''), body: payload?.body });
+});
 
 type Ctx = { accountId?: string; siteUrl?: string };
 const svc = (context: Ctx) => createServices({ siteUrl: String(context.siteUrl ?? '') });

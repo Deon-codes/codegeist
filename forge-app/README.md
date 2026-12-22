@@ -34,3 +34,14 @@ npm test
 - Member 3's open questions are answered by `ProjectConfig` in KVS (client, milestones, approved deadlines, start-date field, deferred statuses), but nothing edits it yet: there is no config UI.
 - The Forge bundler building the relative imports into `../modules/*` has not been tested (needs a registered app and `forge deploy`).
 - Scopes in the manifest and the Jira/KVS calls are written from docs and typechecked, but not yet run against a real site.
+
+## Workspace (Custom UI)
+
+The page in Jira is the React workspace from `modules/deadline-impact`, built as Forge Custom UI. The workspace calls `/api/...`; `forge-entry.tsx` sends those calls to the `api` resolver, which answers the same routes as the local server (`src/api/router.ts`) from live Jira and Forge storage.
+
+```
+cd modules/deadline-impact && npm ci && (cd ../personal-execution && npm ci) && npm run build:forge   # writes forge-app/static/workspace
+cd ../../forge-app && forge deploy -e development
+```
+
+`static/` is a build output and is not committed. Setup tools (create test data, propose and approve a drift baseline) are in Jira settings > Apps > ChronoSync Setup.
