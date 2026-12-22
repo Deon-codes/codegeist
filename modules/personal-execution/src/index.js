@@ -392,7 +392,7 @@ export function reminders(tasks, today, seen = new Set()) {
     if (task.conflictFlags.length) items.push({kind:'conflict', detail:task.conflictFlags.join(', '), revision:`${task.updatedAt}:${task.history.length}`});
     if (task.dueDate && task.dueDate <= end.toISOString().slice(0, 10)) items.push({kind:task.dueDate < today ? 'overdue' : 'deadline', detail:`Due ${task.dueDate}`, revision:task.dueDate});
     if (task.confirmationStatus === 'pending' || task.confirmationStatus === 'clarification') items.push({kind:'confirmation', detail:task.confirmationStatus === 'clarification'?'Clarification requested':'Awaiting your confirmation', revision:task.updatedAt});
-    return items.map(item => ({id:JSON.stringify([task.commitmentId,item.kind,item.revision]), commitmentId:task.commitmentId, title:task.title, detail:item.detail, kind:item.kind}));
+    return items.map(item => ({id:JSON.stringify([task.commitmentId,item.kind,item.revision]), commitmentId:task.commitmentId, title:task.title, detail:item.detail, kind:item.kind, priority:task.priority||null}));
   }).filter(item => !seen.has(item.id));
 }
 

@@ -9,7 +9,7 @@ export interface Commitment {
 export interface JiraAdapter { find(task: Commitment): Promise<string[]>; upsert(task: Commitment, existingKey: string | null): Promise<string> }
 /** Implement using Member 5's authenticated data access, storage and permissions. */
 export interface PersonalAdapter { isMock?:boolean; employee(): Promise<{accountId:string; name:string}>; meetings(): Promise<Meeting[]>; commitments(): Promise<Commitment[]>; save(commitments: Commitment[]): Promise<void>; addMeeting?(meeting: Meeting): Promise<void>; jira: JiraAdapter }
-export interface Reminder { id: string; commitmentId: string; title: string; detail: string; kind: string }
+export interface Reminder { id: string; commitmentId: string; title: string; detail: string; kind: string; priority?:Priority|null }
 export function extract(meeting: Meeting, context?:ExtractionContext): Commitment[];
 export function resolveMeetingDeadline(text:string,meeting:Meeting,context?:ExtractionContext):{date:string|null;ambiguous:boolean;text:string};
 export function resolveParticipantIdentity(name:string|null,meeting:Meeting,context?:ExtractionContext):{member:WorkspaceMember|null;name:string|null;flags:string[]};

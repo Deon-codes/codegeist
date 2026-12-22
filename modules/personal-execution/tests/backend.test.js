@@ -8,7 +8,15 @@ async function call(path,method='GET',headers={}){
   return {status,body};
 }
 test('integration reports disconnected without authorization',async()=>{const {body}=await call('/api/session');assert.equal(body.jira,false);assert.equal(body.confluence,false);});
-test('protected workspace, Confluence and Jira endpoints require an authenticated session',async()=>{for(const path of ['/api/workspace','/api/workspace/revision','/api/spaces','/api/pages?spaceId=1','/api/jira/matches?id=a'])assert.equal((await call(path)).status,401);assert.equal((await call('/api/jira/sync','POST')).status,401);});
+test('invalid Google OAuth callbacks return a visible retry URL and clear the temporary cookie',async()=>{
+  let status,headers;
+  const res={writeHead(code,value){status=code;headers=value;},end(){}};
+  await handleApi({method:'GET',headers:{}},res,new URL('http://127.0.0.1:5175/api/google/callback?state=invalid&error=access_denied'));
+  assert.equal(status,303);
+  assert.match(headers.Location,/#\/meetings\?googleError=/);
+  assert.match(headers['Set-Cookie'],/Max-Age=0/);
+});
+test('protected workspace, Calendar, notification, Confluence and Jira endpoints require an authenticated session',async()=>{for(const path of ['/api/workspace','/api/workspace/revision','/api/spaces','/api/pages?spaceId=1','/api/jira/matches?id=a','/api/google/calendar/events?timeMin=2026-01-01T00:00:00Z&timeMax=2026-01-02T00:00:00Z','/api/notifications/settings'])assert.equal((await call(path)).status,401);assert.equal((await call('/api/jira/sync','POST')).status,401);assert.equal((await call('/api/notifications/test','POST')).status,401);});
 test('local transcription uploads require the ChronoSync origin and supported audio type',async()=>{
   assert.equal((await call('/api/transcriptions','POST',{'content-type':'audio/webm'})).status,403);
   assert.equal((await call('/api/transcriptions','POST',{origin:'https://example.invalid','content-type':'audio/webm'})).status,403);

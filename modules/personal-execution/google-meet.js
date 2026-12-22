@@ -5,16 +5,20 @@ const clientId=process.env.GOOGLE_CLIENT_ID;
 const clientSecret=process.env.GOOGLE_CLIENT_SECRET;
 const redirectUri=process.env.GOOGLE_REDIRECT_URI||'http://127.0.0.1:5175/api/google/callback';
 const scope='https://www.googleapis.com/auth/meetings.space.readonly';
+const calendarScope='https://www.googleapis.com/auth/calendar.events.owned';
 const sessions=new Map();
 const authorizations=new Map();
 const watches=new Map();
 const configured=Boolean(clientId&&clientSecret);
+const secureCookie=redirectUri.startsWith('https://')?'; Secure':'';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const hash=value=>createHash('sha256').update(value).digest('hex');
-const cookie=id=>`chronosync_google=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800`;
+const clearOAuthCookie=`chronosync_google_oauth=; Path=/api/google; HttpOnly; SameSite=Lax${secureCookie}; Max-Age=0`;
+const cookie=id=>`chronosync_google=${id}; Path=/; HttpOnly; SameSite=Lax${secureCookie}; Max-Age=28800`;
 const sessionId=req=>/\bchronosync_google=([a-f0-9-]+)/.exec(req.headers.cookie||'')?.[1];
-const oauthCookie=id=>`chronosync_google_oauth=${id}; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=1800`;
+const oauthCookie=id=>`chronosync_google_oauth=${id}; Path=/api/google; HttpOnly; SameSite=Lax${secureCookie}; Max-Age=1800`;
 const oauthId=req=>/\bchronosync_google_oauth=([a-f0-9-]+)/.exec(req.headers.cookie||'')?.[1];
+const employeeSessionId=req=>/\bchronosync_session=([a-f0-9-]+)/.exec(req.headers.cookie||'')?.[1];
 
 export function meetingCode(value){
   const text=String(value||'').trim().toLowerCase();
@@ -44,18 +48,31 @@ async function meetRequest(session,path,params={}){
 }
 
 export function getGoogleSession(req){const session=sessions.get(sessionId(req));return session&&session.validUntil>Date.now()?session:null;}
-export function googleStatus(req){return {googleConfigured:configured,google:!!getGoogleSession(req)};}
+export function googleStatus(req){const session=getGoogleSession(req);return {googleConfigured:configured,google:!!session?.meetAuthorized,googleCalendar:!!session?.calendar};}
+export function googleAuthorizationFlow(state){return authorizations.get(state)?.flow||'meet';}
 export async function connectGoogle(req,res){
   if(!configured)throw fail('Google Meet OAuth is not configured.',503);
   // Start OAuth at the registered callback origin, even when Vite or localhost initiated the request.
   const origin=new URL(redirectUri).origin;
   if(req.headers.host!==new URL(origin).host){res.writeHead(302,{Location:`${origin}/api/google/connect`});res.end();return;}
-  const id=oauthId(req)||randomUUID(),state=randomUUID();
+  const id=sessionId(req)||oauthId(req)||randomUUID(),state=randomUUID();
   const now=Date.now();
   for(const [key,record] of authorizations)if(record.expires<=now)authorizations.delete(key);
   authorizations.set(state,{id,expires:now+1800000});
   const params=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:'code',scope:`openid profile ${scope}`,state,access_type:'offline',prompt:'consent'});
   res.writeHead(302,{Location:`https://accounts.google.com/o/oauth2/v2/auth?${params}`,'Set-Cookie':oauthCookie(id)});res.end();
+}
+export async function connectGoogleCalendar(req,res,identity){
+  if(!configured)throw fail('Google Calendar OAuth is not configured.',503);
+  const session=getGoogleSession(req);
+  if(!session?.meetAuthorized)throw fail('Connect Google Meet before adding Calendar access.',401);
+  const origin=new URL(redirectUri).origin;
+  if(req.headers.host!==new URL(origin).host){res.writeHead(302,{Location:`${origin}/api/google/calendar/connect`});res.end();return;}
+  const state=randomUUID(),now=Date.now();
+  for(const [key,record] of authorizations)if(record.expires<=now)authorizations.delete(key);
+  authorizations.set(state,{id:session.id,sub:session.sub,ownerAccountId:identity.employee.accountId,ownerSiteId:identity.site.id,ownerSessionId:identity.site.id==='google-meet'?session.id:employeeSessionId(req),flow:'calendar',expires:now+1800000});
+  const params=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:'code',scope:calendarScope,state,access_type:'offline',prompt:'consent',include_granted_scopes:'true'});
+  res.writeHead(302,{Location:`https://accounts.google.com/o/oauth2/v2/auth?${params}`,'Set-Cookie':oauthCookie(session.id)});res.end();
 }
 export async function googleCallback(req,res,url){
   const state=url.searchParams.get('state'),record=authorizations.get(state);
@@ -65,15 +82,51 @@ export async function googleCallback(req,res,url){
   authorizations.delete(state);
   if(url.searchParams.get('error')==='access_denied')throw fail('Google access was declined. Click Connect Google Meet and grant the requested permissions.',403);
   if(!code)throw fail('Google did not return an authorization code. Start the connection again.',403);
+  if(record.flow==='calendar'){
+    const existing=sessions.get(record.id);
+    if(!existing||existing.sub!==record.sub||!existing.meetAuthorized)throw fail('The Google Meet session changed. Reconnect and authorize Calendar again.',403);
+    if(record.ownerSiteId!=='google-meet'&&(!record.ownerSessionId||record.ownerSessionId!==employeeSessionId(req)))throw fail('The authenticated employee session changed. Reconnect Google Calendar.',403);
+    const token=await googleRequest('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,code,grant_type:'authorization_code'})});
+    if(!token.scope?.split(' ').includes(calendarScope))throw fail('Grant the requested Google Calendar event access to continue.',403);
+    const profile=await googleRequest('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${token.access_token}`}});
+    if(profile.sub!==existing.sub)throw fail('The Calendar account must match the connected Google Meet account.',403);
+    existing.calendar={token:token.access_token,refreshToken:token.refresh_token||existing.calendar?.refreshToken,expires:Date.now()+token.expires_in*1000,refreshing:null};
+    existing.calendarOwnerAccountId=record.ownerAccountId;
+    existing.calendarOwnerSiteId=record.ownerSiteId;
+    sessions.set(record.id,existing);
+    res.writeHead(302,{Location:'/#/calendar','Set-Cookie':[clearOAuthCookie]});res.end();return;
+  }
   const token=await googleRequest('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,code,grant_type:'authorization_code'})});
   if(!token.scope?.split(' ').includes(scope))throw fail('Grant access to Google Meet to continue.',403);
   const profile=await googleRequest('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${token.access_token}`}});
   if(!profile.sub)throw fail('Google account identity could not be verified.',403);
-  const id=randomUUID();
-  const session={id,sub:profile.sub,token:token.access_token,refreshToken:token.refresh_token,expires:Date.now()+token.expires_in*1000,validUntil:Date.now()+8*3600000,employee:{accountId:`google:${profile.sub}`,name:profile.name||'Google employee'},site:{id:'google-meet'}};
-  sessions.set(id,session);res.writeHead(302,{Location:'/#/meetings','Set-Cookie':[cookie(id),'chronosync_google_oauth=; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=0']});res.end();
+  const id=record.id,previous=sessions.get(id);
+  const sameAccount=previous?.sub===profile.sub;
+  const session={...(sameAccount?previous:{}),id,sub:profile.sub,token:token.access_token,refreshToken:token.refresh_token||(sameAccount?previous.refreshToken:undefined),expires:Date.now()+token.expires_in*1000,validUntil:Date.now()+8*3600000,meetAuthorized:true,employee:{accountId:`google:${profile.sub}`,name:profile.name||'Google employee'},site:{id:'google-meet'}};
+  sessions.set(id,session);res.writeHead(302,{Location:'/#/meetings','Set-Cookie':[cookie(id),clearOAuthCookie]});res.end();
 }
-export function disconnectGoogle(req,res){const id=sessionId(req);sessions.delete(id);for(const watch of watches.values())if(watch.session.id===id&&!['imported','cancelled'].includes(watch.status))watch.status='cancelled';res.setHeader('Set-Cookie','chronosync_google=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');}
+export function googleCalendarAuthorized(session,identity){
+  return Boolean(session?.calendar&&session.calendarOwnerAccountId===identity?.employee?.accountId&&session.calendarOwnerSiteId===identity?.site?.id);
+}
+export async function googleCalendarRequest(session,path,params={},bodyValue,method=bodyValue?'POST':'GET'){
+  if(!session?.calendar)throw fail('Connect Google Calendar first.',401);
+  const calendar=session.calendar;
+  if(calendar.expires<=Date.now()+60000){
+    if(!calendar.refreshToken)throw fail('Google Calendar authorization expired. Reconnect Google Calendar.',401);
+    if(!calendar.refreshing)calendar.refreshing=googleRequest('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:calendar.refreshToken,grant_type:'refresh_token'})}).then(token=>{calendar.token=token.access_token;calendar.expires=Date.now()+token.expires_in*1000;return calendar.token;}).finally(()=>{calendar.refreshing=null;});
+    await calendar.refreshing;
+  }
+  const url=new URL(`https://www.googleapis.com/calendar/v3/${path}`);
+  for(const [name,value] of Object.entries(params))if(value!==undefined&&value!==null)url.searchParams.set(name,String(value));
+  const response=await googleRequest(url,{method,headers:{Authorization:`Bearer ${calendar.token}`,'Content-Type':'application/json'},...(bodyValue?{body:JSON.stringify(bodyValue)}:{})});
+  return response;
+}
+export function disconnectGoogleCalendar(session){
+  if(!session)return;
+  for(const [state,record] of authorizations)if(record.id===session.id&&record.flow==='calendar')authorizations.delete(state);
+  delete session.calendar;delete session.calendarOwnerAccountId;delete session.calendarOwnerSiteId;
+}
+export function disconnectGoogle(req,res){const id=sessionId(req);sessions.delete(id);for(const [state,record] of authorizations)if(record.id===id)authorizations.delete(state);for(const watch of watches.values())if(watch.session.id===id&&!['imported','cancelled'].includes(watch.status))watch.status='cancelled';res.setHeader('Set-Cookie',[`chronosync_google=; Path=/; HttpOnly; SameSite=Lax${secureCookie}; Max-Age=0`,clearOAuthCookie]);}
 
 async function list(session,path,key,params={},request=meetRequest){
   const results=[];let pageToken;
