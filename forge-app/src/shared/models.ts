@@ -25,14 +25,6 @@ export type ModuleId = 'personal-execution' | 'daily-contribution' | 'deadline-i
 
 export type Role = 'employee' | 'manager' | 'admin';
 
-/** What each module hands to the shared shell (and to the other modules). */
-export interface ModuleSnapshotMap {
-  'personal-execution': Commitment[]; // Member 1
-  'daily-contribution': Contribution[]; // Member 2
-  'deadline-impact': DeliveryForecast[]; // Member 3
-  'project-drift': DriftFinding[]; // Member 4
-}
-
 export const MODULE_IDS: ModuleId[] = [
   'personal-execution',
   'daily-contribution',
@@ -59,4 +51,6 @@ export interface ProjectConfig {
   startDateField?: string;
   deferredStatuses?: string[];
   softLinkTypes?: string[];
+  /** Confluence space whose pages are compared with the client requirements. */
+  confluenceSpaceKey?: string;
 }
