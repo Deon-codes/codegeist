@@ -198,8 +198,6 @@ npm --prefix forge-app test
 
 ## Team
 
-Built by a team of five for Atlassian Codegeist 2026.
-
 <table>
 <tr>
 <td align="center" width="20%"><a href="https://github.com/Deon-codes"><img src="https://github.com/Deon-codes.png?size=200" width="90" alt="Deon-codes"><br><b>Deon-codes</b></a></td>
