@@ -187,6 +187,7 @@ interface EvalRecord {
   ambiguous: boolean;
   ignored: boolean;
   sameTimeConflict: boolean;
+  removalSentence: string | null;
 }
 
 const DONE_STATUSES = new Set(['done', 'closed', 'released', 'complete', 'completed']);
@@ -211,8 +212,8 @@ function refOf(evidence: EvidenceItem): SourceRef {
   };
 }
 
-function originOf(evidence: EvidenceItem, summary: string): DriftOrigin {
-  const firstSentence = splitSentences(evidence.text)[0] ?? evidence.text;
+function originOf(evidence: EvidenceItem, summary: string, excerptText?: string | null): DriftOrigin {
+  const firstSentence = excerptText ?? splitSentences(evidence.text)[0] ?? evidence.text;
   const excerpt = firstSentence.length > 160 ? `${firstSentence.slice(0, 157)}...` : firstSentence;
   return {
     evidenceId: evidence.id,
@@ -283,6 +284,7 @@ function sortedLinkedEvidence(ctx: JudgeContext): EvalRecord[] {
       ambiguous: false,
       ignored: false,
       sameTimeConflict: false,
+      removalSentence: null,
     });
   }
   return sortedByTime(records);
@@ -350,7 +352,10 @@ function classify(ctx: JudgeContext): {
     const sentences = splitSentences(evidence.text);
     for (const sentence of sentences) {
       const match = detectRemoval(sentence, entry.criterionId, entry.text);
-      if (match.removal) record.removal = true;
+      if (match.removal) {
+        record.removal = true;
+        if (record.removalSentence === null) record.removalSentence = sentence;
+      }
       if (match.restore) record.restore = true;
       if (match.ambiguous) record.ambiguous = true;
     }
@@ -482,7 +487,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
   const note = changeNotes.length > 0 ? ` ${changeNotes.join(' ')}` : '';
 
   const originFrom = (record: EvalRecord | null, summary: string): DriftOrigin | null =>
-    record ? originOf(record.evidence, summary) : null;
+    record ? originOf(record.evidence, summary, record.removalSentence) : null;
 
   const base = {
     id: `FND-v${ctx.baselineVersion}-${entry.criterionId}`,
@@ -499,11 +504,17 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
     rationale: string,
     origin: DriftOrigin | null,
     changeRequestId: string | null,
-    includeLinked = true,
+    sourceRecords: EvalRecord[],
   ): DriftFinding => {
-    const sourceRecords = includeLinked ? used : [];
-    const evidenceIds = sourceRecords.map((r) => r.evidence.id);
-    const sources = sourceRecords.map((r) => refOf(r.evidence));
+    const seen = new Set<string>();
+    const evidenceIds: string[] = [];
+    const sources: SourceRef[] = [];
+    for (const record of sourceRecords) {
+      if (seen.has(record.evidence.id)) continue;
+      seen.add(record.evidence.id);
+      evidenceIds.push(record.evidence.id);
+      sources.push(refOf(record.evidence));
+    }
     return {
       ...base,
       verdict,
@@ -543,7 +554,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       const originRecord =
         timeline.currentStart ?? timeline.lastPeriodStart ?? (timeline.anyRemoval ? removalRecords[0] ?? null : null);
       const origin = originRecord
-        ? originOf(originRecord.evidence, `Removal first recorded for approved change ${approvedChange.id}.`)
+        ? originFrom(originRecord, `Removal first recorded for approved change ${approvedChange.id}.`)
         : originFromSource(
             approvedChange.source,
             `Approved change ${approvedChange.id} (${approvedChange.kind}).`,
@@ -555,8 +566,9 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
         `Approved change: change request ${approvedChange.id} (${approvedChange.kind}) was approved by ${approver}.`,
         origin,
         approvedChange.id,
+        originRecord ? removalRecords : [],
       );
-      if (finding.sources.length === 0) {
+      if (finding.sources.length === 0 && origin) {
         return withOriginSource(finding, origin);
       }
       return finding;
@@ -584,6 +596,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
         `Approved change: change request ${approvedChange.id} (modify) was approved by ${approver}, and evidence shows the new behaviour.`,
         origin,
         approvedChange.id,
+        newBehaviour,
       );
     }
     const oldDelivery = used.filter((r) => r.passed || r.merged);
@@ -595,6 +608,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
         `Drift: change request ${approvedChange.id} (modify) was approved, but evidence still shows only the old behaviour.${note}`,
         first ? originOf(first.evidence, `Old behaviour still recorded after approved modify ${approvedChange.id}.`) : null,
         null,
+        oldDelivery,
       );
     }
     return finish(
@@ -603,6 +617,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       `Unverified: change request ${approvedChange.id} (modify) was approved, but no evidence shows the new behaviour.`,
       null,
       null,
+      [],
     );
   }
 
@@ -622,6 +637,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
         `Unverified: removal evidence is followed by merged code, with no restore decision or passing test.${note}`,
         null,
         null,
+        [...removalRecords, ...merged],
       );
     }
     return finish(
@@ -632,6 +648,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       }.${note}`,
       originFrom(timeline.currentStart, 'First removal since the last restore.'),
       null,
+      removalRecords,
     );
   }
 
@@ -643,6 +660,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       `Unverified: conflicting test results for the same test at the same time.${note}`,
       null,
       null,
+      used.filter((r) => r.sameTimeConflict),
     );
   }
   if (failed.length > 0 && (passed.length > 0 || merged.length > 0 || weak.length > 0)) {
@@ -652,6 +670,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       `Unverified: test failing conflicts with other delivery evidence (Done status, passing test or merged code).${note}`,
       null,
       null,
+      [...failed, ...passed, ...merged, ...weak],
     );
   }
 
@@ -661,7 +680,10 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       passed.length > 0
         ? `the latest result of test ${passed[0]?.evidence.sourceId ?? ''} is passed`
         : 'merged code is recorded';
-    return finish('Met', 'R4-MET', `Met: ${proof}. No removal or failing test is active.`, null, null);
+    return finish('Met', 'R4-MET', `Met: ${proof}. No removal or failing test is active.`, null, null, [
+      ...passed,
+      ...merged,
+    ]);
   }
 
   // R5 — Unverified: weak or unclear evidence
@@ -672,6 +694,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       `Unverified: test failing — the latest result of the test is failed, and no passing test or merged code supports the criterion.${note}`,
       null,
       null,
+      failed,
     );
   }
   if (weak.length > 0) {
@@ -681,6 +704,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       `Unverified: completion is claimed (for example a Done status), but there is no passing test or merged code.${note}`,
       null,
       null,
+      weak,
     );
   }
   if (restoration.length > 0) {
@@ -690,6 +714,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       `Unverified: the removal was restored, but there is no passing test or merged code to prove delivery.${note}`,
       null,
       null,
+      restoration,
     );
   }
   // R6 — Missing (no evidence at all, or only not-done evidence)
@@ -700,22 +725,18 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       `Missing: no evidence is linked to this criterion, and no removal is recorded.${note}`,
       null,
       null,
-      false,
+      [],
     );
   }
   if (notDone.length > 0) {
-    const finding = finish(
+    return finish(
       'Missing',
       'R6-NOT-DONE',
       `Missing: evidence shows the work is not done, and no removal is recorded.${note}`,
       null,
       null,
+      notDone,
     );
-    return {
-      ...finding,
-      evidenceIds: notDone.map((r) => r.evidence.id),
-      sources: notDone.map((r) => refOf(r.evidence)),
-    };
   }
 
   // R5 — Unverified: ambiguous evidence only
@@ -726,6 +747,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
       `Unverified: related evidence exists, but it is too weak or unclear to decide (for example a semantic-only link, unclear removal wording, or negated removal).${note}`,
       null,
       null,
+      ambiguous,
     );
   }
 
@@ -735,7 +757,7 @@ export function judgeCriterion(ctx: JudgeContext): DriftFinding {
     `Missing: no evidence is linked to this criterion, and no removal is recorded.${note}`,
     null,
     null,
-    false,
+    [],
   );
 }
 

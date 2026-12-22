@@ -52,7 +52,7 @@ export class LocalEvidenceMatcher implements EvidenceMatcher {
       };
     }
     const overlap = semanticOverlap(evidence, query.text);
-    if (overlap.ratio >= SEMANTIC_LINK_THRESHOLD && overlap.shared.length > 0) {
+    if (overlap.ratio >= SEMANTIC_LINK_THRESHOLD && overlap.shared.length >= 2) {
       return {
         criterionId: query.criterionId,
         evidenceId: evidence.id,
