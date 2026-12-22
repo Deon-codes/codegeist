@@ -1,0 +1,37 @@
+# ChronoSync Forge app manifest.
+# BEFORE FIRST DEPLOY (needs `forge login`, not done in this repo):
+#   cd forge-app && forge register   # replaces the placeholder app id below
+# Never commit a different person's app id by accident: one teammate registers, everyone uses that id.
+modules:
+  jira:globalPage:
+    - key: chronosync-page
+      title: ChronoSync
+      resource: main
+      render: native
+      resolver:
+        function: resolver-fn
+  scheduledTrigger:
+    - key: daily-sync
+      function: daily-sync-fn
+      interval: day
+  function:
+    - key: resolver-fn
+      handler: resolvers/index.handler
+    - key: daily-sync-fn
+      handler: triggers/daily.handler
+resources:
+  - key: main
+    path: src/frontend/index.tsx
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/REPLACE-WITH-ID-FROM-forge-register
+permissions:
+  scopes:
+    # Least privilege that the four modules need. Adding scopes later forces a re-install.
+    - read:jira-work        # all modules: issues, status, dependencies
+    - write:jira-work       # Member 1: sync confirmed commitments to Jira
+    - read:jira-user        # Members 1/2: map accounts to people
+    - read:space:confluence # Member 4: original requirements
+    - read:page:confluence  # Member 4: original requirements
+    - storage:app           # shared Forge KVS
