@@ -83,7 +83,7 @@ async function list(session,path,key,params={},request=meetRequest){
 export async function listConferences(session,code,request=meetRequest){return list(session,'conferenceRecords','conferenceRecords',{filter:`space.meeting_code = "${meetingCode(code)}"`},request);}
 
 const participantName=participant=>participant?.signedinUser?.displayName||participant?.anonymousUser?.displayName||participant?.phoneUser?.displayName||'Unknown participant';
-export async function collectTranscript(session,record,code,title,projectId,request=meetRequest){
+export async function collectTranscript(session,record,code,title,projectId,request=meetRequest,timeZone){
   if(!/^conferenceRecords\/[A-Za-z0-9_-]+$/.test(record.name)||!record.endTime)throw fail('Wait for the conference to end.',409);
   const transcripts=await list(session,`${record.name}/transcripts`,'transcripts',{},request);
   if(!transcripts.length||transcripts.some(t=>t.state!=='FILE_GENERATED'))return null;
@@ -96,10 +96,10 @@ export async function collectTranscript(session,record,code,title,projectId,requ
   }
   entries.sort((a,b)=>String(a.startTime).localeCompare(String(b.startTime))||a.name.localeCompare(b.name));
   if(!entries.length)return null;
-  return {meetingId:`meet-${hash(record.name).slice(0,24)}`,title:title||`Google Meet ${code}`,date:record.startTime,projectId,sourceReference:`https://meet.google.com/${code}`,transcript:entries.map(e=>`${e.displayName}: ${e.text.replace(/\s+/g,' ').trim()}`).join('\n'),participants:participants.map(participantName),googleMeet:{conferenceRecord:record.name,endedAt:record.endTime,transcripts:transcripts.map(t=>t.name),people:participants.map(p=>({displayName:participantName(p),googleUser:p.signedinUser?.user||null})),entries}};
+  return {meetingId:`meet-${hash(record.name).slice(0,24)}`,title:title||`Google Meet ${code}`,date:record.startTime,timeZone,projectId,sourceReference:`https://meet.google.com/${code}`,transcript:entries.map(e=>`${e.displayName}: ${e.text.replace(/\s+/g,' ').trim()}`).join('\n'),participants:participants.map(participantName),googleMeet:{conferenceRecord:record.name,endedAt:record.endTime,transcripts:transcripts.map(t=>t.name),people:participants.map(p=>({displayName:participantName(p),googleUser:p.signedinUser?.user||null})),entries}};
 }
 
-export function importGoogleMeeting(state,meeting,googleSession,employee){
+export function importGoogleMeeting(state,meeting,googleSession,employee,members=[]){
   if(state.meetings.some(item=>item.googleMeet?.conferenceRecord===meeting.googleMeet.conferenceRecord))return state;
   const commitments=[];
   for(const [index,entry] of meeting.googleMeet.entries.entries()){
@@ -110,11 +110,11 @@ export function importGoogleMeeting(state,meeting,googleSession,employee){
     const person=directed?(recipients.length===1?recipients[0]:null):/^I\s+(?:will|shall)\s+/i.test(normalized)?entry:null;
     const spoken=directed?`${directed[1]}: I will ${directed[2]}`:`${entry.displayName}: ${normalized}`;
     const explicit=/^(?:Action(?: item)?|Task|Commitment)\s*:/i.test(normalized)?normalized:spoken;
-    for(const task of extract({...meeting,transcript:explicit})){
+    for(const task of extract({...meeting,transcript:explicit},{members,originEmployeeId:employee.accountId})){
       const isOwn=person?.googleUser===`users/${googleSession.sub}`;
-      const otherGoogleId=person?.googleUser?.startsWith('users/')&&employee.accountId.startsWith('google:')?`google:${person.googleUser.slice(6)}`:null;
-      const owner=isOwn?employee.accountId:otherGoogleId||null;
-      commitments.push({...task,commitmentId:`${meeting.meetingId}:${index+1}`,description:`${entry.displayName}: ${text}`,assigneeId:owner,conflictFlags:owner?task.conflictFlags.filter(f=>f!=='ambiguous ownership'):[...new Set([...task.conflictFlags,'ambiguous ownership'])],history:[{...task.history[0],text:`${entry.displayName}: ${text}`,assigneeId:owner,sourceEntryId:entry.name,startTime:entry.startTime}]});
+      const owner=isOwn?employee.accountId:task.assigneeId;
+      const conflictFlags=owner?task.conflictFlags.filter(f=>f!=='ambiguous ownership'):[...new Set([...task.conflictFlags,'ambiguous ownership'])];
+      commitments.push({...task,commitmentId:`${meeting.meetingId}:${index+1}`,description:`${entry.displayName}: ${text}`,assigneeId:owner,confirmationStatus:conflictFlags.length?'clarification':'pending',conflictFlags,history:[{...task.history[0],text:`${entry.displayName}: ${text}`,assigneeId:owner,sourceEntryId:entry.name,startTime:entry.startTime}]});
     }
   }
   const tasks=reconcile(state.tasks,commitments);
@@ -126,11 +126,12 @@ export async function startWatch(session,target,options,save,request=meetRequest
   const code=meetingCode(options.link);
   if(options.authorized!==true)throw fail('Confirm authorization to access the transcript.',403);
   if(typeof options.title!=='string'||options.title.length>180||(options.projectId!==null&&typeof options.projectId!=='string'))throw fail('Enter a valid meeting title and project.');
+  if(options.timeZone!==undefined){if(typeof options.timeZone!=='string')throw fail('Enter a valid meeting time zone.');try{new Intl.DateTimeFormat('en-US',{timeZone:options.timeZone}).format(new Date());}catch{throw fail('Enter a valid meeting time zone.');}}
   const records=await listConferences(session,code,request);
   const record=options.recordId?records.find(r=>r.name===options.recordId):records.find(r=>!r.endTime);
   if(options.recordId&&!record)throw fail('The selected conference is unavailable.',404);
   if([...watches.values()].filter(w=>w.session.id===session.id&&!['imported','cancelled','expired','error'].includes(w.status)).length>=10)throw fail('Stop a watch before adding another.',409);
-  const watch={id:randomUUID(),session,target,code,title:options.title,projectId:options.projectId,recordId:record?.name||null,createdAt:new Date().toISOString(),status:record?.endTime?'waiting-transcript':record?'in-meeting':'waiting-meeting',save,request,running:false};
+  const watch={id:randomUUID(),session,target,code,title:options.title,projectId:options.projectId,recordId:record?.name||null,timeZone:options.timeZone,createdAt:new Date().toISOString(),status:record?.endTime?'waiting-transcript':record?'in-meeting':'waiting-meeting',save,request,running:false};
   watches.set(watch.id,watch);await advanceWatch(watch);return publicWatch(watch);
 }
 const publicWatch=watch=>({id:watch.id,code:watch.code,title:watch.title,status:watch.status,employeeId:watch.target.employee.accountId,meetingId:watch.meetingId,message:watch.message});
@@ -148,7 +149,7 @@ async function advanceWatch(watch){
     watch.recordId=record.name;
     if(!record.endTime){watch.status='in-meeting';return;}
     watch.status='waiting-transcript';
-    const meeting=await collectTranscript(watch.session,record,watch.code,watch.title,watch.projectId,watch.request);
+    const meeting=await collectTranscript(watch.session,record,watch.code,watch.title,watch.projectId,watch.request,watch.timeZone);
     if(watch.status==='cancelled'||!meeting)return;
     await watch.save(watch.target,meeting,watch.session);
     watch.meetingId=meeting.meetingId;watch.status='imported';watch.message=undefined;
