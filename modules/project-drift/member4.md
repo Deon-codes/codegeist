@@ -40,7 +40,7 @@ npm run dashboard
 The failed case (E14: removed, restored, removed again) led to a rule change, so it is no longer held out. The cases and rules had the same author, so these scores do not show accuracy on real project data.
 
 ## Remaining for Member 4
-- [ ] Record the first-run result in the README and PR #2
+- [x] Record the first-run result in the README and PR #2
 - [ ] Run new test cases written by a teammate, without changing rules first
 - [ ] Get PR #1 reviewed and merged (merge commit, not squash)
 - [ ] Point PR #2 at `main`, rerun checks and get it reviewed
