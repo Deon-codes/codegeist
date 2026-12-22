@@ -4,7 +4,7 @@ These rules apply to **all** AI coding agents working in this repository (Claude
 
 ## Mandatory Rules
 
-1. Read `README.md` and `planning/00-START-HERE.md` before beginning work.
+1. Read `README.md` before beginning work.
 2. Read relevant setup and technical documentation before making changes.
 3. Verify commands and technical capabilities against current official documentation.
 4. Never invent API capabilities, CLI commands, configuration steps or test results.
