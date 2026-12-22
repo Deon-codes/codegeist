@@ -1,0 +1,158 @@
+import {createHash,randomUUID} from 'node:crypto';
+import {extract,reconcile} from './src/index.js';
+
+const clientId=process.env.GOOGLE_CLIENT_ID;
+const clientSecret=process.env.GOOGLE_CLIENT_SECRET;
+const redirectUri=process.env.GOOGLE_REDIRECT_URI||'http://127.0.0.1:5175/api/google/callback';
+const scope='https://www.googleapis.com/auth/meetings.space.readonly';
+const sessions=new Map();
+const authorizations=new Map();
+const watches=new Map();
+const configured=Boolean(clientId&&clientSecret);
+const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+const hash=value=>createHash('sha256').update(value).digest('hex');
+const cookie=id=>`chronosync_google=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800`;
+const sessionId=req=>/\bchronosync_google=([a-f0-9-]+)/.exec(req.headers.cookie||'')?.[1];
+const oauthCookie=id=>`chronosync_google_oauth=${id}; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=1800`;
+const oauthId=req=>/\bchronosync_google_oauth=([a-f0-9-]+)/.exec(req.headers.cookie||'')?.[1];
+
+export function meetingCode(value){
+  const text=String(value||'').trim().toLowerCase();
+  const direct=/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/;
+  if(direct.test(text))return text;
+  try{const url=new URL(text);const code=url.pathname.slice(1);if(url.protocol==='https:'&&url.hostname==='meet.google.com'&&direct.test(code))return code;}catch{}
+  throw fail('Enter a Google Meet link or meeting code.');
+}
+
+async function googleRequest(url,options={}){
+  let response;
+  try{response=await fetch(url,{...options,signal:AbortSignal.timeout(25000)});}catch{throw fail('Google Meet could not be reached.',502);}
+  if(!response.ok)throw fail(response.status===403?'Google Meet access denied. Check meeting and transcript permissions.':`Google returned ${response.status}.`,response.status===401||response.status===403||response.status===429?response.status:502);
+  return response.json();
+}
+
+async function accessToken(session){
+  if(session.expires>Date.now()+60000)return session.token;
+  if(!session.refreshToken)throw fail('Google authorization expired. Reconnect Google Meet.',401);
+  if(!session.refreshing)session.refreshing=googleRequest('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:session.refreshToken,grant_type:'refresh_token'})}).then(token=>{session.token=token.access_token;session.expires=Date.now()+token.expires_in*1000;return session.token;}).finally(()=>{session.refreshing=null;});
+  return session.refreshing;
+}
+async function meetRequest(session,path,params={}){
+  const url=new URL(`https://meet.googleapis.com/v2/${path}`);
+  for(const [name,value] of Object.entries(params))if(value)url.searchParams.set(name,value);
+  return googleRequest(url,{headers:{Authorization:`Bearer ${await accessToken(session)}`}});
+}
+
+export function getGoogleSession(req){const session=sessions.get(sessionId(req));return session&&session.validUntil>Date.now()?session:null;}
+export function googleStatus(req){return {googleConfigured:configured,google:!!getGoogleSession(req)};}
+export async function connectGoogle(req,res){
+  if(!configured)throw fail('Google Meet OAuth is not configured.',503);
+  // Start OAuth at the registered callback origin, even when Vite or localhost initiated the request.
+  const origin=new URL(redirectUri).origin;
+  if(req.headers.host!==new URL(origin).host){res.writeHead(302,{Location:`${origin}/api/google/connect`});res.end();return;}
+  const id=oauthId(req)||randomUUID(),state=randomUUID();
+  const now=Date.now();
+  for(const [key,record] of authorizations)if(record.expires<=now)authorizations.delete(key);
+  authorizations.set(state,{id,expires:now+1800000});
+  const params=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,response_type:'code',scope:`openid profile ${scope}`,state,access_type:'offline',prompt:'consent'});
+  res.writeHead(302,{Location:`https://accounts.google.com/o/oauth2/v2/auth?${params}`,'Set-Cookie':oauthCookie(id)});res.end();
+}
+export async function googleCallback(req,res,url){
+  const state=url.searchParams.get('state'),record=authorizations.get(state);
+  const code=url.searchParams.get('code');
+  if(!record||record.expires<Date.now())throw fail('The Google authorization request expired or was already used. Click Connect Google Meet to start again.',403);
+  if(record.id!==oauthId(req))throw fail('The Google authorization session cookie is missing. Reconnect from http://127.0.0.1:5175 in the same browser tab.',403);
+  authorizations.delete(state);
+  if(url.searchParams.get('error')==='access_denied')throw fail('Google access was declined. Click Connect Google Meet and grant the requested permissions.',403);
+  if(!code)throw fail('Google did not return an authorization code. Start the connection again.',403);
+  const token=await googleRequest('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,redirect_uri:redirectUri,code,grant_type:'authorization_code'})});
+  if(!token.scope?.split(' ').includes(scope))throw fail('Grant access to Google Meet to continue.',403);
+  const profile=await googleRequest('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${token.access_token}`}});
+  if(!profile.sub)throw fail('Google account identity could not be verified.',403);
+  const id=randomUUID();
+  const session={id,sub:profile.sub,token:token.access_token,refreshToken:token.refresh_token,expires:Date.now()+token.expires_in*1000,validUntil:Date.now()+8*3600000,employee:{accountId:`google:${profile.sub}`,name:profile.name||'Google employee'},site:{id:'google-meet'}};
+  sessions.set(id,session);res.writeHead(302,{Location:'/#/meetings','Set-Cookie':[cookie(id),'chronosync_google_oauth=; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=0']});res.end();
+}
+export function disconnectGoogle(req,res){const id=sessionId(req);sessions.delete(id);for(const watch of watches.values())if(watch.session.id===id&&!['imported','cancelled'].includes(watch.status))watch.status='cancelled';res.setHeader('Set-Cookie','chronosync_google=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');}
+
+async function list(session,path,key,params={},request=meetRequest){
+  const results=[];let pageToken;
+  do{const page=await request(session,path,{...params,pageSize:'100',pageToken});results.push(...(page[key]||[]));pageToken=page.nextPageToken;if(results.length>10000)throw fail('Meeting result limit exceeded.',409);}while(pageToken);
+  return results;
+}
+export async function listConferences(session,code,request=meetRequest){return list(session,'conferenceRecords','conferenceRecords',{filter:`space.meeting_code = "${meetingCode(code)}"`},request);}
+
+const participantName=participant=>participant?.signedinUser?.displayName||participant?.anonymousUser?.displayName||participant?.phoneUser?.displayName||'Unknown participant';
+export async function collectTranscript(session,record,code,title,projectId,request=meetRequest){
+  if(!/^conferenceRecords\/[A-Za-z0-9_-]+$/.test(record.name)||!record.endTime)throw fail('Wait for the conference to end.',409);
+  const transcripts=await list(session,`${record.name}/transcripts`,'transcripts',{},request);
+  if(!transcripts.length||transcripts.some(t=>t.state!=='FILE_GENERATED'))return null;
+  const participants=await list(session,`${record.name}/participants`,'participants',{},request);
+  const byId=new Map(participants.map(p=>[p.name,p]));
+  const entries=[];
+  for(const transcript of transcripts){
+    const all=await list(session,`${transcript.name}/entries`,'transcriptEntries',{},request);
+    entries.push(...all.filter(e=>typeof e.text==='string'&&e.text.trim()).map(e=>({...e,displayName:participantName(byId.get(e.participant)),googleUser:byId.get(e.participant)?.signedinUser?.user||null})));
+  }
+  entries.sort((a,b)=>String(a.startTime).localeCompare(String(b.startTime))||a.name.localeCompare(b.name));
+  if(!entries.length)return null;
+  return {meetingId:`meet-${hash(record.name).slice(0,24)}`,title:title||`Google Meet ${code}`,date:record.startTime,projectId,sourceReference:`https://meet.google.com/${code}`,transcript:entries.map(e=>`${e.displayName}: ${e.text.replace(/\s+/g,' ').trim()}`).join('\n'),participants:participants.map(participantName),googleMeet:{conferenceRecord:record.name,endedAt:record.endTime,transcripts:transcripts.map(t=>t.name),people:participants.map(p=>({displayName:participantName(p),googleUser:p.signedinUser?.user||null})),entries}};
+}
+
+export function importGoogleMeeting(state,meeting,googleSession,employee){
+  if(state.meetings.some(item=>item.googleMeet?.conferenceRecord===meeting.googleMeet.conferenceRecord))return state;
+  const commitments=[];
+  for(const [index,entry] of meeting.googleMeet.entries.entries()){
+    const text=entry.text.replace(/\s+/g,' ').trim();
+    const normalized=text.replace(/^I(?:’|')ll\s+/i,'I will ');
+    const directed=/^([^,]{1,80}),\s*please\s+(?!not\b)(.+)$/i.exec(normalized);
+    const recipients=directed?(meeting.googleMeet.people||[]).filter(person=>person.displayName.toLowerCase()===directed[1].trim().toLowerCase()):[];
+    const person=directed?(recipients.length===1?recipients[0]:null):/^I\s+(?:will|shall)\s+/i.test(normalized)?entry:null;
+    const spoken=directed?`${directed[1]}: I will ${directed[2]}`:`${entry.displayName}: ${normalized}`;
+    const explicit=/^(?:Action(?: item)?|Task|Commitment)\s*:/i.test(normalized)?normalized:spoken;
+    for(const task of extract({...meeting,transcript:explicit})){
+      const isOwn=person?.googleUser===`users/${googleSession.sub}`;
+      const otherGoogleId=person?.googleUser?.startsWith('users/')&&employee.accountId.startsWith('google:')?`google:${person.googleUser.slice(6)}`:null;
+      const owner=isOwn?employee.accountId:otherGoogleId||null;
+      commitments.push({...task,commitmentId:`${meeting.meetingId}:${index+1}`,description:`${entry.displayName}: ${text}`,assigneeId:owner,conflictFlags:owner?task.conflictFlags.filter(f=>f!=='ambiguous ownership'):[...new Set([...task.conflictFlags,'ambiguous ownership'])],history:[{...task.history[0],text:`${entry.displayName}: ${text}`,assigneeId:owner,sourceEntryId:entry.name,startTime:entry.startTime}]});
+    }
+  }
+  const tasks=reconcile(state.tasks,commitments);
+  const processed={...meeting,summary:`${commitments.length} explicit commitments extracted from the Google Meet transcript.`,decisions:[],processingStatus:commitments.some(t=>t.conflictFlags.length)?'needs-review':'processed'};
+  return {meetings:[...state.meetings,processed],tasks};
+}
+
+export async function startWatch(session,target,options,save,request=meetRequest){
+  const code=meetingCode(options.link);
+  if(options.authorized!==true)throw fail('Confirm authorization to access the transcript.',403);
+  if(typeof options.title!=='string'||options.title.length>180||(options.projectId!==null&&typeof options.projectId!=='string'))throw fail('Enter a valid meeting title and project.');
+  const records=await listConferences(session,code,request);
+  const record=options.recordId?records.find(r=>r.name===options.recordId):records.find(r=>!r.endTime);
+  if(options.recordId&&!record)throw fail('The selected conference is unavailable.',404);
+  if([...watches.values()].filter(w=>w.session.id===session.id&&!['imported','cancelled','expired','error'].includes(w.status)).length>=10)throw fail('Stop a watch before adding another.',409);
+  const watch={id:randomUUID(),session,target,code,title:options.title,projectId:options.projectId,recordId:record?.name||null,createdAt:new Date().toISOString(),status:record?.endTime?'waiting-transcript':record?'in-meeting':'waiting-meeting',save,request,running:false};
+  watches.set(watch.id,watch);await advanceWatch(watch);return publicWatch(watch);
+}
+const publicWatch=watch=>({id:watch.id,code:watch.code,title:watch.title,status:watch.status,employeeId:watch.target.employee.accountId,meetingId:watch.meetingId,message:watch.message});
+export function listWatches(session){return [...watches.values()].filter(w=>w.session.id===session.id).map(publicWatch);}
+export function stopWatch(session,id){const watch=watches.get(id);if(!watch||watch.session.id!==session.id)throw fail('Meeting watch not found.',404);watch.status='cancelled';}
+async function advanceWatch(watch){
+  if(watch.running||['imported','cancelled','expired','error'].includes(watch.status))return;
+  if(watch.session.validUntil<Date.now()||Date.parse(watch.createdAt)+8*3600000<Date.now()){watch.status='expired';return;}
+  watch.running=true;
+  try{
+    const records=await listConferences(watch.session,watch.code,watch.request);
+    if(watch.status==='cancelled')return;
+    const record=watch.recordId?records.find(r=>r.name===watch.recordId):records.find(r=>!r.endTime||Date.parse(r.startTime)>=Date.parse(watch.createdAt)-60000);
+    if(!record){watch.status='waiting-meeting';return;}
+    watch.recordId=record.name;
+    if(!record.endTime){watch.status='in-meeting';return;}
+    watch.status='waiting-transcript';
+    const meeting=await collectTranscript(watch.session,record,watch.code,watch.title,watch.projectId,watch.request);
+    if(watch.status==='cancelled'||!meeting)return;
+    await watch.save(watch.target,meeting,watch.session);
+    watch.meetingId=meeting.meetingId;watch.status='imported';watch.message=undefined;
+  }catch(error){watch.message=error.message;if(error.status===401||error.status===403)watch.status='error';}
+  finally{watch.running=false;}
+}
+const timer=setInterval(()=>{for(const watch of watches.values())void advanceWatch(watch);},60000);timer.unref();
