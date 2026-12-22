@@ -27,4 +27,4 @@ Data inside ChronoSync follows the roles in the app: employees see their own wor
 Data stays in Forge storage while the app is installed. Uninstalling the app removes its stored data in accordance with Atlassian's Forge data handling. Issues that ChronoSync created in Jira belong to your Jira site and stay until you delete them.
 
 ## Contact
-Questions or deletion requests: <CONTACT EMAIL>
+Questions or deletion requests: nialrojan@gmail.com
