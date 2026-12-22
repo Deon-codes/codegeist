@@ -22,6 +22,7 @@ These rules apply to **all** AI coding agents working in this repository (Claude
 
 - **No Forge LLMs:** Zero free monthly allowance; billed from the first token.
 - **No Forge Containers:** Zero free monthly allowance; reservation-based billing.
-- **No Paid External AI APIs:** Never integrate OpenAI, Anthropic, Gemini, Groq, or other usage-billed APIs.
+- **No Paid External AI APIs:** Never integrate OpenAI, Anthropic, Gemini, or other usage-billed APIs. The approved Groq exception below is the only exception.
+- **Approved Groq exception (Member 1 only):** Groq is allowed only in `modules/personal-execution/`. It is opt-in and off by default. It must use the free tier only (`GROQ_FREE_TIER_CONFIRMED=true` and `GROQ_API_KEY`). If consent or the key is missing, or the call fails, local analysis must run as the fallback. No other module may use Groq.
 - **No Rovo MCP / Rovo Credits by Default:** Do not enable or use Rovo MCP or credit-consuming Rovo features without explicit verification and team approval.
 - **No Billing:** Never enter payment details, enable billing, or subscribe to paid services.

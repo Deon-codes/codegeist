@@ -15,6 +15,7 @@ out/
 # Environment & credentials
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 *.secret
