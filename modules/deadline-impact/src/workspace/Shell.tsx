@@ -6,6 +6,7 @@ import { useWorkspace } from '../services/workspace';
 import { actionAlerts } from './alerts';
 import { Dashboard } from './Dashboard';
 import { DriftPage } from './DriftPage';
+import { DailyContributionsPage, PersonalExecutionPage } from './ModulePages';
 import { linkTo, usePlace, type PageId } from './navigation';
 
 const LEAD = { name: 'Maya Chen', initials: 'MC' };
@@ -13,7 +14,8 @@ const PAGES: { label: string; icon: IconName; page?: PageId }[] = [
   { label: 'Dashboard', icon: 'dashboard', page: 'dashboard' },
   { label: 'Project Intelligence', icon: 'folder' },
   { label: 'Team Execution', icon: 'people' },
-  { label: 'Daily Contributions', icon: 'calendar' },
+  { label: 'Daily Contributions', icon: 'calendar', page: 'contributions' },
+  { label: 'Personal Execution', icon: 'check', page: 'personal' },
   { label: 'Deadline Intelligence', icon: 'clock', page: 'deadline' },
   { label: 'Drift Intelligence', icon: 'drift', page: 'drift' },
 ];
@@ -119,6 +121,8 @@ export function Shell() {
         </div>
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
           {place.page === 'dashboard' && <Dashboard lead={LEAD.name} drift={drift} alerts={alerts} />}
+          {place.page === 'contributions' && <DailyContributionsPage />}
+          {place.page === 'personal' && <PersonalExecutionPage />}
           {place.page === 'deadline' && <DeadlinePage target={place} />}
           {place.page === 'drift' && <DriftPage />}
         </div>

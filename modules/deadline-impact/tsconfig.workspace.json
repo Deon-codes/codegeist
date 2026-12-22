@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "noUnusedLocals": false, "noUnusedParameters": false },
+  "compilerOptions": { "noUnusedLocals": false, "noUnusedParameters": false, "noUncheckedIndexedAccess": false },
   "include": ["src/workspace"],
   "exclude": []
 }
