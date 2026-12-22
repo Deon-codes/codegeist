@@ -14,7 +14,7 @@ const TASKS: Omit<SeedTask, 'key'>[] = [
 ];
 
 /** Creates demo work in a project that already exists. It writes to Jira: call only on an explicit admin click. */
-export async function seedDemoProject(http: Http, input: { projectKey: string; accountId: string; today: string }) {
+export async function seedDemoProject(http: Http, input: { projectKey: string; accountId: string; today: string; approverName?: string }) {
   const { projectKey, accountId, today } = input;
   const proj = await http.jira('GET', `/rest/api/3/project/${encodeURIComponent(projectKey)}`);
   if (!proj.ok) throw new Error(`Project ${projectKey} was not found. Create it in Jira first (Projects > Create project).`);
@@ -79,7 +79,24 @@ export async function seedDemoProject(http: Http, input: { projectKey: string; a
   const config: ProjectConfig = {
     projectKey, client: 'Northwind (demo)', managerAccountId: accountId,
     milestones: [{ milestoneId: 'launch', name: 'Authentication launch', committedDate: addDays(today, 14), taskKeys: tasks.map((t) => t.key) }],
-    deadlines: [{ date: addDays(today, 14), recordedAt: `${today}T00:00:00.000Z`, approved: true, approvedBy: accountId, reason: 'Contract commitment (demo seed)', sourceUrl: '' }],
+    deadlines: [{ date: addDays(today, 14), recordedAt: `${today}T00:00:00.000Z`, approved: true, approvedBy: input.approverName ?? accountId, reason: 'Contract commitment (demo seed)', sourceUrl: '' }],
   };
   return { epicKey, tasks: tasks.map((t) => ({ key: t.key, summary: t.summary })), moved, config };
+}
+
+/** Gives open tasks that have no estimate a default one, so a forecast can run. Writes to Jira: call only on an explicit admin click. */
+export async function estimateOpenTasks(http: Http, input: { projectKey: string; days: number }) {
+  const key = input.projectKey.replace(/"/g, '');
+  const found = await http.jira('POST', '/rest/api/3/search/jql', {
+    jql: `project = "${key}" AND statusCategory != Done ORDER BY created ASC`, fields: ['summary', 'timetracking', 'issuetype'], maxResults: 100,
+  });
+  if (!found.ok) throw failed('Finding open tasks', found);
+  const open = ((found.body?.issues ?? []) as { key: string; fields: { timetracking?: { originalEstimateSeconds?: number }; issuetype?: { name?: string } } }[])
+    .filter((i) => !i.fields.timetracking?.originalEstimateSeconds && i.fields.issuetype?.name !== 'Epic');
+  const estimated: string[] = [];
+  for (const issue of open) {
+    const r = await http.jira('PUT', `/rest/api/3/issue/${encodeURIComponent(issue.key)}`, { fields: { timetracking: { originalEstimate: `${input.days}d`, remainingEstimate: `${input.days}d` } } });
+    if (r.ok) estimated.push(issue.key);
+  }
+  return { estimated, skipped: open.length - estimated.length };
 }

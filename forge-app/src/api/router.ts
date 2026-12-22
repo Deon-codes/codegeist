@@ -189,6 +189,10 @@ export async function handleApi(s: Services, c: Caller, req: ApiRequest): Promis
     if (path === '/api/auth/logout') return ok({});
     if (path === '/api/session') return ok({ configured: true, jira: true, confluence: true, googleConfigured: false, google: false, googleCalendar: false });
     if (path === '/api/auth/me') return ok(await me(c, await loadState(s, c.siteUrl)));
+    if (path === '/api/daily/snapshot' && req.method === 'GET') {
+      if (!isLead(c)) throw fail('Only project leads can use this.', 403, 'forbidden');
+      return ok(await s.daily.snapshot());
+    }
     if (path.startsWith('/api/lead/')) return ok(await lead(s, c, req));
     if (path.startsWith('/api/workspace')) return ok(await employee(s, c, req));
     // Google, notifications and the old connect flows are not part of the Forge app.

@@ -87,3 +87,22 @@ describe('workspace API on live Jira', () => {
     expect((await call(lead, 'GET', '/api/google/connect')).status).toBe(404);
   });
 });
+
+describe('setup helpers and the live daily source', () => {
+  it('serves the live ContributionSnapshot to leads only', async () => {
+    const { call } = await boot();
+    const r = await call(lead, 'GET', '/api/daily/snapshot');
+    expect(r.status).toBe(200);
+    expect(r.body.isDemoData).toBe(false);
+    expect(r.body.workItems.length).toBeGreaterThanOrEqual(4);
+    expect((await call(worker, 'GET', '/api/daily/snapshot')).status).toBe(403);
+  });
+  it('adds a default estimate only to open tasks that have none', async () => {
+    const { jira } = await boot();
+    const { estimateOpenTasks } = await import('../src/forge/seed');
+    jira.issues.push({ id: '90', key: 'NW-90', fields: { summary: 'Bare', issuetype: { name: 'Task' }, status: { name: 'To Do', statusCategory: { key: 'new' } }, issuelinks: [] }, transitions: [] });
+    const out = await estimateOpenTasks(jira.http, { projectKey: 'NW', days: 1 });
+    expect(out.estimated).toContain('NW-90');
+    expect(jira.issues.find((i: any) => i.key === 'NW-90').fields.timetracking.originalEstimate).toBe('1d');
+  });
+});

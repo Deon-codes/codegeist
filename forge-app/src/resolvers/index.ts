@@ -2,7 +2,7 @@ import Resolver from '@forge/resolver';
 import { canAssignRoles, isRole, visibleModules } from '../shared/access';
 import { createServices } from '../forge/services';
 import { handleApi } from '../api/router';
-import { seedDemoProject } from '../forge/seed';
+import { estimateOpenTasks, seedDemoProject } from '../forge/seed';
 import { isJiraAdmin } from '../shared/jira';
 import type { Role } from '../shared/models';
 import { getLastSync, getRole, setRole } from '../shared/storage';
@@ -114,9 +114,14 @@ resolver.define('approveBaseline', async ({ payload, context }) => {
 resolver.define('seedDemoProject', async ({ payload, context }) => {
   await requireAdmin(context);
   const s = svc(context);
-  const out = await seedDemoProject(s.http, { projectKey: str(payload?.projectKey), accountId: who(context), today: s.now().slice(0, 10) });
+  const me = (await s.http.jira('GET', `/rest/api/3/user?accountId=${encodeURIComponent(who(context))}`)).body;
+  const out = await seedDemoProject(s.http, { projectKey: str(payload?.projectKey), accountId: who(context), today: s.now().slice(0, 10), approverName: me?.displayName });
   await s.config.put(out.config);
   return { epicKey: out.epicKey, tasks: out.tasks, moved: out.moved };
+});
+resolver.define('estimateOpenTasks', async ({ payload, context }) => {
+  await requireAdmin(context);
+  return estimateOpenTasks(svc(context).http, { projectKey: str(payload?.projectKey), days: Math.min(10, Math.max(1, Number(payload?.days) || 1)) });
 });
 resolver.define('setRole', async ({ payload, context }) => {
   await requireAdmin(context);

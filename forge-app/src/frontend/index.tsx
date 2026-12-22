@@ -218,6 +218,7 @@ function Drift({ project }: { project: string }) {
 /* ------------------------------------------------------------------- Setup (admin) */
 function Setup({ project }: { project: string }) {
   const act = useAction(() => undefined);
+  const estimate = useAction(() => undefined);
   const [armed, setArmed] = useState(false);
   return (
     <Stack space="space.150">
@@ -233,6 +234,10 @@ function Setup({ project }: { project: string }) {
         {armed ? <Button appearance="subtle" onClick={() => setArmed(false)}>Cancel</Button> : null}
       </Inline>
       {act.feedback}
+      <Heading size="small">Add default estimates</Heading>
+      <Text>The forecast needs an estimate on every open task. This gives each open task without one a 1 day estimate in Jira. It writes to Jira.</Text>
+      <Inline><Button isDisabled={estimate.busy || !project} onClick={() => estimate.run('estimateOpenTasks', { projectKey: project, days: 1 }, (r) => `Estimated ${r.estimated.length} task(s)${r.skipped ? `, ${r.skipped} could not be updated` : ''}.`)}>Estimate open tasks</Button></Inline>
+      {estimate.feedback}
     </Stack>
   );
 }

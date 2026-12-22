@@ -9,6 +9,11 @@ export function createDailyService(deps: { search: JiraSearch; siteUrl: string; 
     createContributionSource({ search: deps.search, siteUrl: deps.siteUrl, now: deps.now, projectKeys: projectKey ? [projectKey] : undefined });
 
   return {
+    /** The raw snapshot Member 2's page asks for when its Live Jira source is chosen. */
+    async snapshot() {
+      return source().loadSnapshot({ referenceDate: today() });
+    },
+
     /** Member 2's real dashboard engine over live Jira. */
     async dashboard(projectKey?: string, days = 7) {
       const referenceDate = today();
