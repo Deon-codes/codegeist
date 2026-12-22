@@ -198,7 +198,17 @@ npm --prefix forge-app test
 
 ## Team
 
-Built by a team of five for Atlassian Codegeist 2026. See the [contributors](https://github.com/Deon-codes/codegeist/graphs/contributors).
+Built by a team of five for Atlassian Codegeist 2026.
+
+<table>
+<tr>
+<td align="center" width="20%"><a href="https://github.com/Deon-codes"><img src="https://github.com/Deon-codes.png?size=200" width="90" alt="Deon-codes"><br><b>Deon-codes</b></a></td>
+<td align="center" width="20%"><a href="https://github.com/thecamouflagedgeek"><img src="https://github.com/thecamouflagedgeek.png?size=200" width="90" alt="thecamouflagedgeek"><br><b>thecamouflagedgeek</b></a></td>
+<td align="center" width="20%"><a href="https://github.com/YashDoesStuff"><img src="https://github.com/YashDoesStuff.png?size=200" width="90" alt="YashDoesStuff"><br><b>YashDoesStuff</b></a></td>
+<td align="center" width="20%"><a href="https://github.com/NialRojan"><img src="https://github.com/NialRojan.png?size=200" width="90" alt="NialRojan"><br><b>NialRojan</b></a></td>
+<td align="center" width="20%"><a href="https://github.com/jarviss27"><img src="https://github.com/jarviss27.png?size=200" width="90" alt="jarviss27"><br><b>jarviss27</b></a></td>
+</tr>
+</table>
 
 <div align="center">
 <br>
