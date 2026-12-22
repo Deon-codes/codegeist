@@ -2,10 +2,11 @@ import {randomUUID,createHash} from 'node:crypto';
 import {readFile,writeFile,mkdir,rename,open,stat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
-import {getGoogleSession,googleStatus,connectGoogle,googleCallback,disconnectGoogle,meetingCode,listConferences,startWatch,listWatches,stopWatch,importGoogleMeeting} from './google-meet.js';
+import {getGoogleSession,googleStatus,connectGoogle,connectGoogleCalendar,googleAuthorizationFlow,googleCalendarAuthorized,googleCalendarRequest,googleCallback,disconnectGoogle,disconnectGoogleCalendar,meetingCode,listConferences,startWatch,listWatches,stopWatch,importGoogleMeeting} from './google-meet.js';
 import {handleTranscriptionApi} from './transcription.js';
 import {analyzeSemantically,groqAvailability} from './groq-analysis.js';
 import {reconcileMeeting} from './src/index.js';
+import {notificationSettings,saveNotificationPreferences,savePushSubscription,removePushSubscription,startNotificationScheduler} from './notification-service.js';
 
 const directory=process.env.CHRONOSYNC_DATA_DIR?resolve(process.env.CHRONOSYNC_DATA_DIR):fileURLToPath(new URL('./.data',import.meta.url));
 const clientId=process.env.ATLASSIAN_CLIENT_ID,clientSecret=process.env.ATLASSIAN_CLIENT_SECRET;
@@ -21,10 +22,13 @@ const cookie=id=>`chronosync_session=${id}; Path=/; HttpOnly; SameSite=Lax; Max-
 const sessionId=req=>/\bchronosync_session=([a-f0-9-]+)/.exec(req.headers.cookie||'')?.[1];
 const userPath=session=>resolve(directory,`${hash(`${session.site.id}:${session.employee.accountId}`)}.json`);
 const sharedPath=session=>resolve(directory,`${hash(`shared:${session.site.id}`)}.shared.json`);
+const calendarPath=session=>resolve(directory,`${hash(`calendar:${session.site.id}:${session.employee.accountId}`)}.calendar.json`);
 const legacyGooglePath=session=>resolve(directory,`${hash(`shared:${session.employee.accountId}`)}.shared.json`);
 const normalize=value=>String(value||'').trim().toLowerCase();
 const jqlEscape=value=>String(value).replace(/\\/g,'\\\\').replace(/"/g,'\\"');
 const labelFor=task=>`chronosync-${hash(`${task.projectId}:${task.commitmentId}`).slice(0,28)}`;
+const calendarLocks=new Set();
+startNotificationScheduler(directory);
 
 async function remote(url,options={}){let response;try{response=await fetch(url,{...options,signal:AbortSignal.timeout(25000)});}catch{throw fail('Atlassian could not be reached.',502);}if(!response.ok)throw fail(`Atlassian request returned ${response.status}.`,response.status===401||response.status===403?response.status:502);return response.status===204?null:response.json();}
 function request(session,kind,path,body,method=body?'POST':'GET'){const site=kind==='jira'?session.site:session.confluence;if(!site)throw fail('The product is disconnected.',409);return remote(`https://api.atlassian.com/ex/${kind}/${encodeURIComponent(site.id)}${path}`,{method,headers:{Authorization:`Bearer ${session.token}`,Accept:'application/json','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});}
@@ -42,6 +46,11 @@ async function readShared(session){
 export async function workspaceRevision(session){const values=await Promise.all([userPath(session),sharedPath(session)].map(async path=>{try{const info=await stat(path);return `${info.mtimeMs}:${info.size}`;}catch(error){if(error.code==='ENOENT')return '0:0';throw error;}}));return hash(values.join('|'));}
 async function writeData(file,data){await mkdir(directory,{recursive:true,mode:0o700});const temp=`${file}.${randomUUID()}.tmp`;await writeFile(temp,JSON.stringify(data),{mode:0o600});await rename(temp,file);}
 async function writeState(session,data){await writeData(userPath(session),data);}
+async function readCalendarState(session){
+  try{return {...{syncEnabled:false,eventMappings:{},lastSyncedAt:null},...JSON.parse(await readFile(calendarPath(session),'utf8'))};}
+  catch(error){if(error.code==='ENOENT')return {syncEnabled:false,eventMappings:{},lastSyncedAt:null};throw error;}
+}
+async function writeCalendarState(session,state){await writeData(calendarPath(session),state);}
 async function mutateState(session,change){
   const path=userPath(session),previous=stateWrites.get(path)||Promise.resolve();
   const operation=previous.catch(()=>{}).then(async()=>{const next=change(await readState(session));await writeState(session,next);return next;});
@@ -130,6 +139,67 @@ export async function workspace(session){
   for(const issue of assigned){const existing=tasks.find(t=>t.jiraIssueKey===issue.key);if(!existing)tasks.push(asCommitment(issue,session));else if(existing.commitmentId.startsWith('jira:')&&Date.parse(issue.fields.updated||'')>Date.parse(existing.updatedAt||''))Object.assign(existing,asCommitment(issue,session));else if(Date.parse(issue.fields.updated||'')>Date.parse(existing.updatedAt||'')&&existing.confirmationStatus==='confirmed')existing.status=issue.fields.status?.statusCategory?.key==='done'?'completed':'open';}
   return {employee:session.employee,members,projects,meetings:data.meetings,tasks,siteUrl:session.site.url,demo:false,jiraConnected:true};
 }
+function calendarTaskEvent(task,projectName){
+  if(typeof task.dueDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(task.dueDate)||Number.isNaN(Date.parse(`${task.dueDate}T00:00:00Z`))||new Date(`${task.dueDate}T00:00:00Z`).toISOString().slice(0,10)!==task.dueDate)throw fail('The task deadline is not a valid calendar date.',409);
+  const end=new Date(`${task.dueDate}T00:00:00Z`);end.setUTCDate(end.getUTCDate()+1);
+  return {summary:`ChronoSync: ${task.title}`.slice(0,1000),description:`ChronoSync task deadline\nProject: ${projectName||task.projectId||'Unspecified'}`,start:{date:task.dueDate},end:{date:end.toISOString().slice(0,10)},transparency:'transparent',extendedProperties:{private:{chronosyncCommitmentId:task.commitmentId}}};
+}
+async function findOwnedCalendarEvent(google,commitmentId){
+  const result=await googleCalendarRequest(google,'calendars/primary/events',{privateExtendedProperty:`chronosyncCommitmentId=${commitmentId}`,maxResults:10});
+  const events=result.items||[];
+  if(events.length>1)throw fail('Multiple Google Calendar events map to this task. Resolve the duplicate events before syncing.',409);
+  return events[0]||null;
+}
+async function syncConfirmedCalendarDeadlines(session,google){
+  if(!googleCalendarAuthorized(google,session))throw fail('Google Calendar is connected to a different employee account.',403);
+  const lock=`${session.site.id}:${session.employee.accountId}`;
+  if(calendarLocks.has(lock))throw fail('Google Calendar synchronization is already running.',409);
+  calendarLocks.add(lock);
+  try{
+    const state=await readCalendarState(session);
+    if(!state.syncEnabled)return {synced:0,lastSyncedAt:state.lastSyncedAt};
+    const current=await workspace(session),eligible=current.tasks.filter(task=>task.assigneeId===session.employee.accountId&&task.confirmationStatus==='confirmed'&&task.status!=='completed'&&!task.conflictFlags.length&&task.dueDate&&/^\d{4}-\d{2}-\d{2}$/.test(task.dueDate));
+    let synced=0;
+    for(const task of eligible){
+      let existing=null;
+      const eventId=state.eventMappings[task.commitmentId];
+      if(eventId){
+        try{existing=await googleCalendarRequest(google,`calendars/primary/events/${encodeURIComponent(eventId)}`);}
+        catch(error){if(error.status!==404)throw error;delete state.eventMappings[task.commitmentId];}
+        if(existing&&existing.extendedProperties?.private?.chronosyncCommitmentId!==task.commitmentId)throw fail('A stored Calendar mapping no longer belongs to this ChronoSync task; it was not changed.',409);
+      }
+      if(!existing)existing=await findOwnedCalendarEvent(google,task.commitmentId);
+      const body=calendarTaskEvent(task,current.projects.find(project=>project.id===task.projectId)?.name);
+      if(existing){
+        const same=existing.summary===body.summary&&existing.start?.date===body.start.date&&existing.end?.date===body.end.date&&existing.description===body.description;
+        if(!same)await googleCalendarRequest(google,`calendars/primary/events/${encodeURIComponent(existing.id)}`,{},body,'PATCH');
+      }else existing=await googleCalendarRequest(google,'calendars/primary/events',{},body,'POST');
+      if(!existing?.id)throw fail('Google Calendar did not return an event ID.',502);
+      state.eventMappings[task.commitmentId]=existing.id;
+      await writeCalendarState(session,state);
+      synced++;
+    }
+    state.lastSyncedAt=new Date().toISOString();
+    await writeCalendarState(session,state);
+    return {synced,lastSyncedAt:state.lastSyncedAt};
+  }finally{calendarLocks.delete(lock);}
+}
+async function listGoogleCalendarEvents(google,timeMin,timeMax,timeZone){
+  const start=Date.parse(timeMin),end=Date.parse(timeMax);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>62*86400000)throw fail('Choose a valid Calendar date range of at most 62 days.');
+  try{new Intl.DateTimeFormat('en-US',{timeZone}).format(new Date());}catch{throw fail('Choose a valid time zone.');}
+  const events=[];let pageToken;
+  do{
+    const result=await googleCalendarRequest(google,'calendars/primary/events',{timeMin,timeMax,timeZone,singleEvents:true,orderBy:'startTime',maxResults:250,...(pageToken?{pageToken}:{})});
+    events.push(...(result.items||[]));pageToken=result.nextPageToken;
+    if(events.length>2500)throw fail('Google Calendar returned too many events for this range.',409);
+  }while(pageToken);
+  return events.filter(event=>!event.extendedProperties?.private?.chronosyncCommitmentId).map(event=>({id:event.id,title:event.summary||'(No title)',start:event.start||{},end:event.end||{},description:event.description||'',location:event.location||'',htmlLink:event.htmlLink||'',meetingLink:event.hangoutLink||event.conferenceData?.entryPoints?.find(entry=>entry.entryPointType==='video')?.uri||'',timeZone:event.start?.timeZone||timeZone,status:event.status||'confirmed'}));
+}
+async function syncCalendarAfterTaskChange(session,google){
+  if(!googleCalendarAuthorized(google,session))return;
+  if((await readCalendarState(session)).syncEnabled)await syncConfirmedCalendarDeadlines(session,google);
+}
 export async function saveWorkspace(session,data){
   if(!Array.isArray(data.meetings)||!Array.isArray(data.tasks)||!data.meetings.every(m=>typeof m.meetingId==='string'&&typeof m.transcript==='string'&&typeof m.sourceReference==='string')||!data.tasks.every(t=>typeof t.commitmentId==='string'&&typeof t.title==='string'&&typeof t.description==='string'&&Array.isArray(t.history)&&Array.isArray(t.conflictFlags)&&['confirmed','pending','clarification','rejected'].includes(t.confirmationStatus)&&['completed','open'].includes(t.status)))throw fail('Invalid workspace data.');
   {
@@ -180,18 +250,47 @@ async function collection(session,path){const output=[];let next=path;while(next
 async function connect(req,res){if(!configured)throw fail('Atlassian OAuth is not configured.',503);const id=randomUUID(),state=randomUUID();states.set(state,{id,expires:Date.now()+600000});const query=new URLSearchParams({audience:'api.atlassian.com',client_id:clientId,scope:scopes,redirect_uri:redirectUri,state,response_type:'code',prompt:'consent'});res.writeHead(302,{Location:`https://auth.atlassian.com/authorize?${query}`,'Set-Cookie':cookie(id)});res.end();}
 async function callback(req,res,url){const state=url.searchParams.get('state'),record=states.get(state);states.delete(state);if(!record||record.expires<Date.now()||record.id!==sessionId(req)||!url.searchParams.get('code'))throw fail('OAuth authorization failed or expired.',403);const token=await remote('https://auth.atlassian.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grant_type:'authorization_code',client_id:clientId,client_secret:clientSecret,code:url.searchParams.get('code'),redirect_uri:redirectUri})});const resources=await remote('https://api.atlassian.com/oauth/token/accessible-resources',{headers:{Authorization:`Bearer ${token.access_token}`}});const jira=resources.filter(r=>r.scopes?.includes('read:jira-work'));const site=process.env.ATLASSIAN_CLOUD_ID?jira.find(r=>r.id===process.env.ATLASSIAN_CLOUD_ID):jira.length===1?jira[0]:null;if(!site)throw fail('Authorize one Jira site or configure ATLASSIAN_CLOUD_ID.',409);const session={token:token.access_token,site,confluence:resources.find(r=>r.id===site.id&&r.scopes?.includes('read:page:confluence')),expires:Date.now()+token.expires_in*1000};const user=await request(session,'jira','/rest/api/3/myself');session.employee={accountId:user.accountId,name:user.displayName};sessions.set(record.id,session);res.writeHead(302,{Location:'/#/settings','Set-Cookie':cookie(record.id)});res.end();}
 
-export async function handleApi(req,res,url){try{const path=url.pathname;let atlassian=sessions.get(sessionId(req));if(atlassian&&atlassian.expires<=Date.now())atlassian=null;const google=getGoogleSession(req);const session=atlassian||google;if(!['GET','HEAD'].includes(req.method)&&req.headers.origin&&!['http://127.0.0.1:5174','http://127.0.0.1:5175'].includes(req.headers.origin))throw fail('Invalid request origin.',403);if(path.startsWith('/api/transcriptions')){if(await handleTranscriptionApi(req,res,url))return;throw fail('Endpoint not found.',404);}if(path==='/api/session')return json(res,{configured,jira:!!atlassian,confluence:!!atlassian?.confluence,...googleStatus(req),groq:groqAvailability()});
+export async function handleApi(req,res,url){try{const path=url.pathname;let atlassian=sessions.get(sessionId(req));if(atlassian&&atlassian.expires<=Date.now())atlassian=null;const google=getGoogleSession(req);const session=atlassian||google;if(!['GET','HEAD'].includes(req.method)&&req.headers.origin&&!['http://127.0.0.1:5174','http://127.0.0.1:5175'].includes(req.headers.origin))throw fail('Invalid request origin.',403);if(path.startsWith('/api/transcriptions')){if(await handleTranscriptionApi(req,res,url))return;throw fail('Endpoint not found.',404);}if(path==='/api/session'){const status=googleStatus(req);status.googleCalendar=googleCalendarAuthorized(google,session);return json(res,{configured,jira:!!atlassian,confluence:!!atlassian?.confluence,...status,groq:groqAvailability()});}
+if(path==='/api/google/calendar/connect'&&req.method==='GET'){if(!session||!google)throw fail('Connect Google Meet before adding Calendar access.',401);return await connectGoogleCalendar(req,res,session);}
 if(path==='/api/google/connect'&&req.method==='GET')return await connectGoogle(req,res);
 if(path==='/api/google/callback'&&req.method==='GET'){
+  const flow=googleAuthorizationFlow(url.searchParams.get('state'));
   try{return await googleCallback(req,res,url);}catch(error){
     const message=error.status?error.message:'Google authorization could not be completed. Start the connection again.';
-    res.writeHead(303,{Location:`/#/meetings?googleError=${encodeURIComponent(message)}`,'Cache-Control':'no-store'});
+    const secureCookie=process.env.GOOGLE_REDIRECT_URI?.startsWith('https://')?'; Secure':'';
+    res.writeHead(303,{Location:flow==='calendar'?`/#/calendar?googleCalendarError=${encodeURIComponent(message)}`:`/#/meetings?googleError=${encodeURIComponent(message)}`,'Set-Cookie':`chronosync_google_oauth=; Path=/api/google; HttpOnly; SameSite=Lax${secureCookie}; Max-Age=0`,'Cache-Control':'no-store'});
     res.end();return;
   }
 }
 if(path==='/api/google/disconnect'&&req.method==='POST'){disconnectGoogle(req,res);return json(res,{});}
+if(path==='/api/google/calendar/disconnect'&&req.method==='POST'){
+  if(!googleCalendarAuthorized(google,session))throw fail('Google Calendar is connected to a different employee account.',403);
+  disconnectGoogleCalendar(google);const state=await readCalendarState(session);state.syncEnabled=false;await writeCalendarState(session,state);return json(res,{});
+}
 if(path.startsWith('/api/google/')){
   if(!google)throw fail('Connect Google Meet first.',401);
+  if(path==='/api/google/calendar/settings'&&req.method==='GET'){
+    if(!googleCalendarAuthorized(google,session))throw fail('Connect Google Calendar for this employee first.',401);
+    return json(res,await readCalendarState(session));
+  }
+  if(path==='/api/google/calendar/settings'&&req.method==='PUT'){
+    if(!googleCalendarAuthorized(google,session))throw fail('Connect Google Calendar for this employee first.',401);
+    const data=await body(req);if(typeof data.syncEnabled!=='boolean')throw fail('Choose whether confirmed task deadlines may sync to Google Calendar.');
+    const state=await readCalendarState(session);state.syncEnabled=data.syncEnabled;await writeCalendarState(session,state);return json(res,state);
+  }
+  if(path==='/api/google/calendar/events'&&req.method==='GET'){
+    if(!googleCalendarAuthorized(google,session))throw fail('Connect Google Calendar for this employee first.',401);
+    const timeMin=url.searchParams.get('timeMin'),timeMax=url.searchParams.get('timeMax'),timeZone=url.searchParams.get('timeZone')||'UTC';
+    const events=await listGoogleCalendarEvents(google,timeMin,timeMax,timeZone);const state=await readCalendarState(session);state.lastSyncedAt=new Date().toISOString();await writeCalendarState(session,state);
+    return json(res,{events,lastSyncedAt:state.lastSyncedAt});
+  }
+  if(path==='/api/google/calendar/sync'&&req.method==='POST'){
+    if(!googleCalendarAuthorized(google,session))throw fail('Connect Google Calendar for this employee first.',401);
+    const data=await body(req),sync=await syncConfirmedCalendarDeadlines(session,google);
+    const events=await listGoogleCalendarEvents(google,data.timeMin,data.timeMax,data.timeZone||'UTC');
+    const state=await readCalendarState(session);state.lastSyncedAt=new Date().toISOString();await writeCalendarState(session,state);
+    return json(res,{events,lastSyncedAt:state.lastSyncedAt,synced:sync.synced});
+  }
   if(path==='/api/google/conferences'&&req.method==='GET'){const code=meetingCode(url.searchParams.get('link'));const records=await listConferences(google,code);return json(res,records.map(r=>({name:r.name,startTime:r.startTime,endTime:r.endTime})));}
   if(path==='/api/google/watches'&&req.method==='GET')return json(res,listWatches(google));
   if(path==='/api/google/watches'&&req.method==='POST'){const options=await body(req);if(session.site.id==='google-meet')options.projectId='personal-meetings';else{const available=await workspace(session);if(options.projectId&&!available.projects.some(p=>p.id===options.projectId))throw fail('Select an accessible Jira project.',403);session.workspaceMembers=available.members||[];options.projectId=options.projectId||null;}return json(res,await startWatch(google,session,options,saveGoogleMeeting));}
@@ -208,4 +307,26 @@ if(path.startsWith('/api/google/')){
   const result=await analyzeSemantically(meetingData,{members:[employee],originEmployeeId:employee.accountId,priorCommitments,timeZone:meeting.timeZone},{authorized:externalAnalysisAuthorized===true});
   return json(res,result);
 }
-if(!session)throw fail('Connect Atlassian first.',401);if(path==='/api/workspace/revision'&&req.method==='GET')return json(res,{revision:await workspaceRevision(session)});if(path==='/api/workspace'&&req.method==='GET')return json(res,await workspace(session));if(path==='/api/workspace/meetings/process'&&req.method==='POST')return json(res,await processWorkspaceMeeting(session,await body(req))); if(path==='/api/workspace'&&req.method==='PUT'){await saveWorkspace(session,await body(req));return json(res,{});}if(path==='/api/spaces')return json(res,(await collection(session,'/wiki/api/v2/spaces?limit=100')).map(s=>({id:s.id,name:s.name})));if(path==='/api/pages'){const id=url.searchParams.get('spaceId');if(!/^\d+$/.test(id||''))throw fail('Invalid space.');return json(res,(await collection(session,`/wiki/api/v2/spaces/${id}/pages?limit=100`)).map(p=>({id:p.id,title:p.title})));}if(path==='/api/page'){const id=url.searchParams.get('id');if(!/^\d+$/.test(id||''))throw fail('Invalid page.');const page=await request(session,'confluence',`/wiki/api/v2/pages/${id}?body-format=atlas_doc_format`);const value=page.body?.atlas_doc_format?.value;if(!value)throw fail('The page has no readable content.');return json(res,{title:page.title,pageId:page.id,version:page.version?.number,sourceReference:`${session.confluence.url}/wiki${page._links?.webui||`/pages/${page.id}`}`,transcript:textFromAdf(typeof value==='string'?JSON.parse(value):value)});}if(path.startsWith('/api/jira/')&&!atlassian)throw fail('Connect Jira first.',401);if(path==='/api/jira/matches')return json(res,await matches(session,await getTask(session,url.searchParams.get('id'))));if(path==='/api/jira/sync'&&req.method==='POST'){const data=await body(req);return json(res,await synchronize(session,data.commitmentId,data.key));}throw fail('Endpoint not found.',404);}catch(e){json(res,{error:e.status?e.message:'The request could not be completed.'},e.status||500);}}
+if(!session)throw fail('Connect Atlassian first.',401);
+if(path==='/api/notifications/settings'&&req.method==='GET')return json(res,await notificationSettings(directory,session));
+if(path==='/api/notifications/settings'&&req.method==='PUT')return json(res,await saveNotificationPreferences(directory,session,await body(req)));
+if(path==='/api/notifications/subscription'&&req.method==='PUT')return json(res,await savePushSubscription(directory,session,(await body(req)).subscription));
+if(path==='/api/notifications/subscription'&&req.method==='DELETE')return json(res,await removePushSubscription(directory,session,(await body(req)).endpoint));
+if(path==='/api/notifications/test'&&req.method==='POST'){
+  const current=await workspace(session),priorityOrder={critical:0,high:1,medium:2,low:3};
+  const task=current.tasks.filter(item=>item.assigneeId===session.employee.accountId&&item.status==='open'&&['pending','confirmed'].includes(item.confirmationStatus)).sort((a,b)=>(priorityOrder[a.priority]??4)-(priorityOrder[b.priority]??4)||(a.dueDate||'9999').localeCompare(b.dueDate||'9999'))[0];
+  if(!task)return json(res,{title:'ChronoSync · Test notification',body:'Demo notification · no eligible pending task was found.',tag:'chronosync-test-demo',url:'/#/notifications',demo:true});
+  const project=current.projects.find(item=>item.id===task.projectId)?.name||task.projectId||'Unspecified project';
+  return json(res,{title:`ChronoSync · ${task.title}`,body:`${project} · ${task.priority||'Priority unset'} · ${task.dueDate?`Due ${task.dueDate}`:'No deadline'}`,tag:`chronosync-test-${hash(`${session.employee.accountId}:${task.commitmentId}`).slice(0,20)}`,url:`/#/tasks?task=${encodeURIComponent(task.commitmentId)}`,demo:false});
+}
+if(path==='/api/workspace/revision'&&req.method==='GET')return json(res,{revision:await workspaceRevision(session)});
+if(path==='/api/workspace'&&req.method==='GET')return json(res,await workspace(session));
+if(path==='/api/workspace/meetings/process'&&req.method==='POST'){const updated=await processWorkspaceMeeting(session,await body(req));await syncCalendarAfterTaskChange(session,google);return json(res,updated);}
+if(path==='/api/workspace'&&req.method==='PUT'){await saveWorkspace(session,await body(req));await syncCalendarAfterTaskChange(session,google);return json(res,{});}
+if(path==='/api/spaces')return json(res,(await collection(session,'/wiki/api/v2/spaces?limit=100')).map(s=>({id:s.id,name:s.name})));
+if(path==='/api/pages'){const id=url.searchParams.get('spaceId');if(!/^\d+$/.test(id||''))throw fail('Invalid space.');return json(res,(await collection(session,`/wiki/api/v2/spaces/${id}/pages?limit=100`)).map(p=>({id:p.id,title:p.title})));}
+if(path==='/api/page'){const id=url.searchParams.get('id');if(!/^\d+$/.test(id||''))throw fail('Invalid page.');const page=await request(session,'confluence',`/wiki/api/v2/pages/${id}?body-format=atlas_doc_format`);const value=page.body?.atlas_doc_format?.value;if(!value)throw fail('The page has no readable content.');return json(res,{title:page.title,pageId:page.id,version:page.version?.number,sourceReference:`${session.confluence.url}/wiki${page._links?.webui||`/pages/${page.id}`}`,transcript:textFromAdf(typeof value==='string'?JSON.parse(value):value)});}
+if(path.startsWith('/api/jira/')&&!atlassian)throw fail('Connect Jira first.',401);
+if(path==='/api/jira/matches')return json(res,await matches(session,await getTask(session,url.searchParams.get('id'))));
+if(path==='/api/jira/sync'&&req.method==='POST'){const data=await body(req);return json(res,await synchronize(session,data.commitmentId,data.key));}
+throw fail('Endpoint not found.',404);}catch(e){json(res,{error:e.status?e.message:'The request could not be completed.'},e.status||500);}}

@@ -69,7 +69,19 @@ References: [Meet REST API](https://developers.google.com/workspace/meet/api/ref
 
 `src/index.js` and `src/index.d.ts` expose the public commitment contract. The React `App` accepts a typed `WorkspaceAdapter` (`src/data.ts`) so Member 5 can supply shared storage, API clients, permissions and an authorized `analyze` provider. A configured analyzer must return evidence-supported decisions and commitments; otherwise the local fallback runs without an AI API. The Vite build uses relative asset paths and hash-based navigation suitable for Forge Custom UI. Host `dist/` in the shared app resource or mount `App` inside the existing layout after the shared application is available.
 
-Reminders are computed in-app with a persisted read/unread state. Background delivery needs an approved shared trigger/automation. Rovo remains disabled under the team's $0 policy. [Forge pricing](https://developer.atlassian.com/platform/forge/forge-platform-pricing/).
+## Google Calendar and device notifications
+
+The local Node server optionally connects a Google account's primary Calendar without changing the existing Meet grant. Enable the Google Calendar API in the same Google Cloud project as the approved OAuth web client. Keep the existing Meet callback (`http://127.0.0.1:5175/api/google/callback`) registered, then add the Calendar API to the client project. In ChronoSync, connect Google Meet first and select **Connect Google Calendar** to grant incremental `calendar.events.owned` access. The Meet and Calendar Google accounts must match. Calendar events appear in the daily, weekly, and monthly views; meeting events are read-only. Creating or updating task deadline events is off by default and requires the employee to opt in. Only events created by ChronoSync for that employee's tasks are updated; unrelated Calendar events are never changed. Event IDs and sync settings are stored under the module's ignored `.data/` directory. Disconnecting Calendar disables deadline writes but retains local tasks and Meet access.
+
+The standalone server loads missing variables from the repository-root `.env` before initializing integrations. Preserve any existing `.env` values and copy only the needed placeholders from the root `.env.example`. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` must use the existing Meet OAuth client and callback; enable the Calendar API but do not enable billing. For server-scheduled Web Push, generate VAPID keys locally from the module directory:
+
+```powershell
+npx web-push generate-vapid-keys --json
+```
+
+Set the returned `publicKey` as `VAPID_PUBLIC_KEY`, the `privateKey` as `VAPID_PRIVATE_KEY`, and a real contact such as `mailto:you@example.com` as `VAPID_SUBJECT` in the repository-root `.env`. Never expose the private key in browser code or commit it. The Notifications page's **Send Test Notification** button requests permission and displays a real browser/OS notification on the current device; if no eligible task exists, it labels the notification as a demo. Enable scheduled reminders and use the test button to register the browser's push subscription. The server checks authenticated task state every minute while `npm start` is running and persists device subscriptions, preferences, and delivery attempts in `.data/notifications/`. It does not use a paid push service. Browser permission and push-service support are required; use `http://127.0.0.1:5175` locally or HTTPS in production. Unsupported/denied browsers can still use the local app but cannot receive device notifications. A stopped server cannot deliver scheduled reminders.
+
+These features are local-server integrations and do not provision or deploy a shared Forge environment. A shared multi-instance deployment would need separately approved durable storage and a single coordinated scheduler.
 
 ## Contextual recording analysis
 

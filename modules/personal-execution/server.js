@@ -1,11 +1,16 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {parseEnv} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {resolve,extname,sep} from 'node:path';
-import {handleApi} from './backend.js';
 
 const dist=fileURLToPath(new URL('./dist',import.meta.url));
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2'};
+try{
+  const file=parseEnv(await readFile(new URL('../../.env',import.meta.url),'utf8'));
+  for(const [name,value] of Object.entries(file))if(process.env[name]===undefined)process.env[name]=value;
+}catch(error){if(error.code!=='ENOENT')throw error;}
+const {handleApi}=await import('./backend.js');
 createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');
   if(url.pathname.startsWith('/api/'))return handleApi(req,res,url);
